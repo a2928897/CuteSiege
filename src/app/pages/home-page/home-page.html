@@ -47,6 +47,11 @@
       <p class="units">距離以角色身體計算：1 身長是上場後的身高，1 身寬是正面寬度。</p>
     </section>
     <a class="play" routerLink="/play">開始單機</a>
+    @if (pwa.canInstall()) {
+      <button type="button" class="install" (click)="installApp()">安裝到裝置</button>
+    } @else if (!pwa.installed()) {
+      <p class="install-hint">可用瀏覽器選單把 CuteSiege 安裝到主畫面。</p>
+    }
   </section>
 
   <section class="card">

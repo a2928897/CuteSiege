@@ -48,7 +48,7 @@ const NO_PASSIVE = {
 export const CHARACTERS: CharacterDef[] = [
   {
     id: 'tuanbao',
-    name: '小白熊',
+    name: '一二',
     folder: 'bear',
     sideFaces: 'right',
     glow: 0xffd6ea,
@@ -57,7 +57,7 @@ export const CHARACTERS: CharacterDef[] = [
       id: 'cute-time',
       kind: 'freezeAll',
       name: '可愛時間',
-      description: '全場敵人因小一二太可愛而無法動彈。',
+      description: '全場敵人因一二太可愛而無法動彈。',
       effect: '凍結全場敵人 2 秒。',
       cooldownMs: 30000,
       durationMs: 2000,
@@ -73,7 +73,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'bear-tan',
-    name: '小棕熊',
+    name: '布布',
     folder: 'bear-tan',
     sideFaces: 'left',
     glow: 0xffd08a,

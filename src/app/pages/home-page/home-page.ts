@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CHARACTERS, characterAsset, formatCooldown, getCharacter } from '../../core/characters';
+import { PwaInstallService } from '../../core/pwa-install.service';
 import { SaveService } from '../../core/save.service';
 
 @Component({
@@ -11,6 +12,7 @@ import { SaveService } from '../../core/save.service';
 })
 export class HomePage implements OnInit {
   readonly saves = inject(SaveService);
+  readonly pwa = inject(PwaInstallService);
   readonly characters = CHARACTERS;
   readonly selected = computed(() => getCharacter(this.saves.save().settings.selectedCharacterId));
 
@@ -47,5 +49,9 @@ export class HomePage implements OnInit {
 
   cooldownLabel(cooldownMs: number): string {
     return formatCooldown(cooldownMs);
+  }
+
+  installApp(): void {
+    void this.pwa.install();
   }
 }

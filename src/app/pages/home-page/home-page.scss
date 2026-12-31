@@ -112,6 +112,22 @@ h1 {
   line-height: 1.55;
 }
 
+.install {
+  display: inline-flex;
+  margin-left: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 12px 16px;
+  background: #3a2b55;
+  color: var(--text);
+}
+
+.install-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .play,
 .toggle {
   display: inline-flex;

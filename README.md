@@ -43,6 +43,8 @@ npm run build
 
 前端產物在 `dist/`。GitHub Pages 使用 `npm run build:pages`，發佈在 `https://a2928897.github.io/CuteSiege/`。
 
+正式建置會註冊 Service Worker，並提供 `manifest.webmanifest`，可用瀏覽器安裝成 PWA。iPhone 請用分享選單加入主畫面。
+
 API 映像：
 
 ```bash
