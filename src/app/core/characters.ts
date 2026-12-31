@@ -32,6 +32,7 @@ export interface PassiveSkillDef {
 export interface CharacterDef {
   id: string;
   name: string;
+  intro: string;
   folder: string;
   sideFaces: 'left' | 'right';
   glow: number;
@@ -49,6 +50,7 @@ export const CHARACTERS: CharacterDef[] = [
   {
     id: 'tuanbao',
     name: '一二',
+    intro: '愛吃草莓蛋糕的最可愛小熊。',
     folder: 'bear',
     sideFaces: 'right',
     glow: 0xffd6ea,
@@ -74,6 +76,7 @@ export const CHARACTERS: CharacterDef[] = [
   {
     id: 'bear-tan',
     name: '布布',
+    intro: '最愛一二的布哥。',
     folder: 'bear-tan',
     sideFaces: 'left',
     glow: 0xffd08a,

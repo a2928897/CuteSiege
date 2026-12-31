@@ -10,7 +10,7 @@
     <p class="eyebrow">直屏生存</p>
     <h1>CuteSiege</h1>
     <img class="hero-bear" [src]="selectedPortrait()" [alt]="selected().name" />
-    <p class="lead">點角色就能看數值和技能。每局從 0 級開始，升級時三選一。</p>
+    <p class="lead">{{ selected().intro }}</p>
     <div class="roster">
       @for (character of characters; track character.id) {
         <button
