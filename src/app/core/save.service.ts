@@ -6,8 +6,8 @@ import {
   PlayerSave,
   RunResult,
   RuntimeConfig,
-  STARTER_CHARACTER_ID,
   createDefaultSave,
+  normalizeSave,
 } from './models';
 
 const DB_NAME = 'cutesiege';
@@ -21,16 +21,22 @@ export class SaveService {
   private readonly readySignal = signal(false);
   private readonly syncMessageSignal = signal('單機模式：進度只保存在這台裝置');
   private apiBaseUrl = '';
+  private initPromise: Promise<void> | null = null;
 
   readonly save = this.saveSignal.asReadonly();
   readonly ready = this.readySignal.asReadonly();
   readonly syncMessage = this.syncMessageSignal.asReadonly();
   readonly onlineMode = computed(() => this.saveSignal().settings.onlineMode);
 
-  async init(): Promise<void> {
+  init(): Promise<void> {
+    this.initPromise ??= this.loadProgress();
+    return this.initPromise;
+  }
+
+  private async loadProgress(): Promise<void> {
     const config = await this.loadConfig();
     this.apiBaseUrl = config.apiBaseUrl.replace(/\/$/, '');
-    const local = (await this.readLocal()) ?? createDefaultSave();
+    const local = normalizeSave((await this.readLocal()) ?? createDefaultSave());
     this.saveSignal.set(local);
     if (local.settings.onlineMode) {
       await this.pullRemote(local);
@@ -48,9 +54,20 @@ export class SaveService {
     await this.persist(next);
   }
 
+  async setSelectedCharacter(selectedCharacterId: string): Promise<void> {
+    if (!this.readySignal()) {
+      await this.init();
+    }
+    const next = this.touch({
+      ...this.saveSignal(),
+      settings: { ...this.saveSignal().settings, selectedCharacterId },
+    });
+    await this.persist(next);
+  }
+
   async applyRun(result: RunResult): Promise<void> {
     const current = this.saveSignal();
-    const mastery = current.characterMastery[STARTER_CHARACTER_ID] ?? { xp: 0, level: 1 };
+    const mastery = current.characterMastery[result.characterId] ?? { xp: 0, level: 1 };
     const masteryXp = mastery.xp + result.masteryXp;
     const lastRun: LastRun = {
       survivedMs: result.survivedMs,
@@ -79,7 +96,7 @@ export class SaveService {
       bestKills: Math.max(current.bestKills, result.kills),
       characterMastery: {
         ...current.characterMastery,
-        [STARTER_CHARACTER_ID]: {
+        [result.characterId]: {
           xp: masteryXp,
           level: 1 + Math.floor(masteryXp / 40),
         },
@@ -108,7 +125,7 @@ export class SaveService {
         }),
       );
       if (remote?.updatedAt > local.updatedAt) {
-        const merged = { ...remote, playerId: local.playerId, settings: local.settings };
+        const merged = normalizeSave({ ...remote, playerId: local.playerId, settings: local.settings });
         this.saveSignal.set(merged);
         await this.writeLocal(merged);
       }

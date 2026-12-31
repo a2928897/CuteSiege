@@ -1,5 +1,8 @@
+import { CHARACTERS, STARTER_CHARACTER_ID, getCharacter } from './characters';
+
 export interface GameSettings {
   onlineMode: boolean;
+  selectedCharacterId: string;
 }
 
 export interface CharacterMastery {
@@ -61,10 +64,11 @@ export interface RunResult {
   gold: number;
   victory: boolean;
   masteryXp: number;
+  characterId: string;
 }
 
 export const SAVE_VERSION = 1 as const;
-export const STARTER_CHARACTER_ID = 'tuanbao';
+export { STARTER_CHARACTER_ID };
 
 export function createDefaultSave(): PlayerSave {
   return {
@@ -74,13 +78,25 @@ export function createDefaultSave(): PlayerSave {
     totalRuns: 0,
     bestTimeMs: 0,
     bestKills: 0,
-    characterMastery: {
-      [STARTER_CHARACTER_ID]: { xp: 0, level: 1 },
-    },
+    characterMastery: Object.fromEntries(CHARACTERS.map((character) => [character.id, { xp: 0, level: 1 }])),
     metaSkills: {},
     achievements: [],
-    settings: { onlineMode: false },
+    settings: { onlineMode: false, selectedCharacterId: STARTER_CHARACTER_ID },
     lastRun: null,
     updatedAt: Date.now(),
+  };
+}
+
+export function normalizeSave(save: PlayerSave): PlayerSave {
+  const defaults = createDefaultSave();
+  const mastery = { ...defaults.characterMastery, ...save.characterMastery };
+  return {
+    ...defaults,
+    ...save,
+    characterMastery: mastery,
+    settings: {
+      onlineMode: save.settings?.onlineMode ?? false,
+      selectedCharacterId: getCharacter(save.settings?.selectedCharacterId).id,
+    },
   };
 }

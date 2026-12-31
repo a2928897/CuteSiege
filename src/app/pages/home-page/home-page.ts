@@ -1,5 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CHARACTERS, characterAsset, getCharacter } from '../../core/characters';
 import { SaveService } from '../../core/save.service';
 
 @Component({
@@ -10,9 +11,23 @@ import { SaveService } from '../../core/save.service';
 })
 export class HomePage implements OnInit {
   readonly saves = inject(SaveService);
+  readonly characters = CHARACTERS;
+  readonly selected = computed(() => getCharacter(this.saves.save().settings.selectedCharacterId));
 
   ngOnInit(): void {
     void this.saves.init();
+  }
+
+  portrait(folder: string): string {
+    return `assets/characters/${folder}/front.png`;
+  }
+
+  selectedPortrait(): string {
+    return characterAsset(this.selected(), 'front');
+  }
+
+  masteryLevel(id: string): number {
+    return this.saves.save().characterMastery[id]?.level ?? 1;
   }
 
   formatTime(ms: number): string {
@@ -24,5 +39,9 @@ export class HomePage implements OnInit {
 
   toggleOnline(): void {
     void this.saves.setOnlineMode(!this.saves.onlineMode());
+  }
+
+  selectCharacter(id: string): void {
+    void this.saves.setSelectedCharacter(id);
   }
 }

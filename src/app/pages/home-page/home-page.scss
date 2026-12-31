@@ -34,6 +34,34 @@ h1 {
   margin: 8px auto 4px;
 }
 
+.roster {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.pick {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+
+.pick img {
+  width: 72px;
+  height: auto;
+}
+
+.pick.on {
+  border-color: var(--accent);
+  background: rgba(255, 142, 200, 0.12);
+}
+
 .lead,
 .card p,
 .last,

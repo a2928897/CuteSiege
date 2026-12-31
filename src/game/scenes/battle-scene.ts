@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { CharacterDef, characterAsset, getCharacter } from '../../app/core/characters';
 import { EventBus } from '../../app/core/event-bus';
 import { HudState, RunResult, UpgradeChoice } from '../../app/core/models';
 import {
@@ -77,6 +78,7 @@ export class BattleScene extends Phaser.Scene {
   private skills: Partial<Record<SkillId, number>> = {};
   private ended = false;
   private choosing = false;
+  private character: CharacterDef = getCharacter('tuanbao');
   private onChoose = (payload?: unknown) => this.applyChoice(String(payload ?? ''));
 
   constructor() {
@@ -84,9 +86,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   preload(): void {
-    this.load.image('bear-front', 'assets/characters/bear/front.png');
-    this.load.image('bear-side', 'assets/characters/bear/side.png');
-    this.load.image('bear-back', 'assets/characters/bear/back.png');
+    this.character = getCharacter(String(this.registry.get('characterId') ?? 'tuanbao'));
+    this.load.image('hero-front', characterAsset(this.character, 'front'));
+    this.load.image('hero-side', characterAsset(this.character, 'side'));
+    this.load.image('hero-back', characterAsset(this.character, 'back'));
   }
 
   create(): void {
@@ -94,11 +97,11 @@ export class BattleScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     this.add.tileSprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH, WORLD_HEIGHT, 'ground');
 
-    this.player = this.physics.add.sprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 'bear-front');
+    this.player = this.physics.add.sprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 'hero-front');
     this.player.setCollideWorldBounds(true);
     this.player.setDepth(5);
     this.fitBearSprite();
-    this.enableGlow(this.player, 0xffd6ea, 2);
+    this.enableGlow(this.player, this.character.glow, 2);
 
     this.enemies = this.physics.add.group({ maxSize: MAX_ENEMIES, runChildUpdate: false });
     this.shots = this.physics.add.group({ maxSize: 80 });
@@ -241,13 +244,14 @@ export class BattleScene extends Phaser.Scene {
 
   private updateBearFacing(x: number, y: number): void {
     if (Math.abs(x) > Math.abs(y) + 0.08) {
-      this.player.setTexture('bear-side');
-      this.player.setFlipX(x < 0);
+      this.player.setTexture('hero-side');
+      const faceLeft = this.character.sideFaces === 'left';
+      this.player.setFlipX(faceLeft ? x > 0 : x < 0);
     } else if (y < 0) {
-      this.player.setTexture('bear-back');
+      this.player.setTexture('hero-back');
       this.player.setFlipX(false);
     } else {
-      this.player.setTexture('bear-front');
+      this.player.setTexture('hero-front');
       this.player.setFlipX(false);
     }
     this.fitBearSprite();
@@ -668,6 +672,7 @@ export class BattleScene extends Phaser.Scene {
       gold: 8 + this.kills + this.level * 3 + (victory ? 30 : 0),
       victory,
       masteryXp: 8 + this.level * 4 + Math.floor(this.kills / 4),
+      characterId: this.character.id,
     };
     EventBus.emit('run-ended', result);
   }

@@ -1,6 +1,8 @@
 <main class="stage">
   <section class="phone">
-    <app-phaser-game />
+    @if (saves.ready()) {
+      <app-phaser-game [characterId]="character().id" />
+    }
 
     <header class="hud">
       <div class="bar hp">
@@ -35,7 +37,7 @@
 
     @if (result(); as run) {
       <section class="overlay">
-        <h2>{{ run.victory ? '守住了！' : '小熊倒下了' }}</h2>
+        <h2>{{ run.victory ? '守住了！' : character().name + '倒下了' }}</h2>
         <p>時間 {{ formatTime(run.survivedMs) }} · 等級 {{ run.level }} · 擊殺 {{ run.kills }}</p>
         <p>獲得 {{ run.gold }} 金幣</p>
         <p class="sync">{{ saves.syncMessage() }}</p>

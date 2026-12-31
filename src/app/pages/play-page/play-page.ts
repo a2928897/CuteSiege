@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { getCharacter } from '../../core/characters';
 import { EventBus } from '../../core/event-bus';
 import { HudState, RunResult, UpgradeChoice } from '../../core/models';
 import { SaveService } from '../../core/save.service';
@@ -14,6 +15,7 @@ import { PhaserGame } from '../../game/phaser-game';
 export class PlayPage implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   readonly saves = inject(SaveService);
+  readonly character = () => getCharacter(this.saves.save().settings.selectedCharacterId);
 
   readonly hud = signal<HudState>({
     hp: 100,
@@ -37,9 +39,9 @@ export class PlayPage implements OnInit, OnDestroy {
     void this.saves.applyRun(result);
   };
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     if (!this.saves.ready()) {
-      void this.saves.init();
+      await this.saves.init();
     }
     EventBus.on('hud', this.onHud);
     EventBus.on('level-up', this.onLevelUp);

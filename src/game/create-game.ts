@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './constants';
 import { BattleScene } from './scenes/battle-scene';
 
-export function createGame(parent: HTMLElement): Phaser.Game {
+export function createGame(parent: HTMLElement, characterId: string): Phaser.Game {
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -22,5 +22,8 @@ export function createGame(parent: HTMLElement): Phaser.Game {
     },
     scene: [BattleScene],
     banner: false,
+    callbacks: {
+      preBoot: (game) => game.registry.set('characterId', characterId),
+    },
   });
 }
