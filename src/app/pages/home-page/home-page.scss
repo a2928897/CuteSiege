@@ -36,9 +36,11 @@ h1 {
 
 .roster {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 10px;
   margin: 14px 0;
+  max-height: 240px;
+  overflow: auto;
 }
 
 .pick {
@@ -53,8 +55,48 @@ h1 {
 }
 
 .pick img {
-  width: 72px;
+  width: 64px;
   height: auto;
+}
+
+.sheet {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.sheet h2,
+.sheet p,
+.sheet small,
+.units {
+  margin: 0;
+}
+
+.attrs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+
+.attrs div,
+.sheet article {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 16px;
+  padding: 10px;
+}
+
+.sheet article strong {
+  display: block;
+  margin: 4px 0;
+}
+
+.sheet article p,
+.units,
+.sheet small {
+  color: var(--muted);
+  line-height: 1.45;
+  font-size: 13px;
 }
 
 .pick.on {

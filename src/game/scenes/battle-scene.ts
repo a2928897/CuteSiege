@@ -17,12 +17,11 @@ import {
   GAME_HEIGHT,
   GAME_WIDTH,
   MAX_ENEMIES,
-  PLAYER_SPEED,
   RUN_DURATION_MS,
-  START_HP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../constants';
+import { BODY_LENGTH, BodyMetrics, bodiesToPixels, measureBody } from '../distance';
 import { createGameTextures } from '../textures';
 
 interface EnemySprite extends Phaser.Physics.Arcade.Sprite {
@@ -32,6 +31,7 @@ interface EnemySprite extends Phaser.Physics.Arcade.Sprite {
   touchDamage: number;
   moveSpeed: number;
   wobble: number;
+  frozenUntil: number;
 }
 
 interface ShotSprite extends Phaser.Physics.Arcade.Sprite {
@@ -58,8 +58,15 @@ export class BattleScene extends Phaser.Scene {
   private stickThumb!: Phaser.GameObjects.Arc;
   private stickPointerId: number | null = null;
   private stickVector = new Phaser.Math.Vector2();
-  private hp = START_HP;
-  private maxHp = START_HP;
+  private hp = 100;
+  private maxHp = 100;
+  private body: BodyMetrics = { width: BODY_LENGTH, length: BODY_LENGTH };
+  private facing = new Phaser.Math.Vector2(0, 1);
+  private skillReadyAt = 0;
+  private skillButton!: Phaser.GameObjects.Container;
+  private skillCooldownLabel!: Phaser.GameObjects.Text;
+  private skillBanner?: Phaser.GameObjects.Text;
+  private skillBannerUntil = 0;
   private level = 0;
   private xp = 0;
   private kills = 0;
@@ -97,10 +104,13 @@ export class BattleScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     this.add.tileSprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH, WORLD_HEIGHT, 'ground');
 
+    this.maxHp = this.character.stats.hp;
+    this.hp = this.maxHp;
     this.player = this.physics.add.sprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 'hero-front');
     this.player.setCollideWorldBounds(true);
     this.player.setDepth(5);
     this.fitBearSprite();
+    this.body = measureBody(this.player.displayWidth, this.player.displayHeight);
     this.enableGlow(this.player, this.character.glow, 2);
 
     this.enemies = this.physics.add.group({ maxSize: MAX_ENEMIES, runChildUpdate: false });
@@ -153,6 +163,7 @@ export class BattleScene extends Phaser.Scene {
     this.keys = this.input.keyboard!.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
     this.input.addPointer(2);
     this.createJoystick();
+    this.createSkillButton();
 
     EventBus.on('choose-upgrade', this.onChoose);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -170,6 +181,7 @@ export class BattleScene extends Phaser.Scene {
     this.elapsed += delta;
     this.hurtLock = Math.max(0, this.hurtLock - delta);
     this.movePlayer();
+    this.updateSkillUi();
     this.updateEnemies(delta);
     this.updateWeapons(delta);
     this.updateShots(delta);
@@ -190,6 +202,10 @@ export class BattleScene extends Phaser.Scene {
     this.stickBase.setStrokeStyle(2, 0xffffff, 0.25);
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.isSkillButtonHit(pointer)) {
+        this.castActiveSkill();
+        return;
+      }
       if (pointer.x < GAME_WIDTH * 0.55 && pointer.y > GAME_HEIGHT * 0.55 && this.stickPointerId === null) {
         this.stickPointerId = pointer.id;
         this.stickBase.setPosition(pointer.x, pointer.y);
@@ -219,7 +235,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private movePlayer(): void {
-    const speed = PLAYER_SPEED * (1 + (this.skills.boots ?? 0) * 0.08);
+    const speed = this.character.stats.speed * (1 + (this.skills.boots ?? 0) * 0.08);
     let x = this.stickVector.x;
     let y = this.stickVector.y;
     if (this.cursors.left.isDown || this.keys['A'].isDown) x -= 1;
@@ -232,13 +248,13 @@ export class BattleScene extends Phaser.Scene {
     }
     this.player.setVelocity(vec.x * speed, vec.y * speed);
     if (vec.lengthSq() > 0.04) {
+      this.facing.set(vec.x, vec.y).normalize();
       this.updateBearFacing(vec.x, vec.y);
     }
   }
 
   private fitBearSprite(): void {
-    const height = 92;
-    this.player.setScale(height / this.player.height);
+    this.player.setScale(BODY_LENGTH / this.player.height);
     this.player.setCircle(this.player.width * 0.28, this.player.width * 0.22, this.player.height * 0.42);
   }
 
@@ -301,6 +317,7 @@ export class BattleScene extends Phaser.Scene {
     enemy.touchDamage = def.damage;
     enemy.moveSpeed = def.speed;
     enemy.wobble = Math.random() * Math.PI * 2;
+    enemy.frozenUntil = 0;
     enemy.setCircle(def.radius, enemy.width / 2 - def.radius, enemy.height / 2 - def.radius);
     enemy.setDepth(3);
     enemy.clearTint();
@@ -312,6 +329,14 @@ export class BattleScene extends Phaser.Scene {
       const enemy = child as EnemySprite;
       if (!enemy.active) {
         return;
+      }
+      if (this.elapsed < enemy.frozenUntil) {
+        enemy.setVelocity(0, 0);
+        enemy.setTint(0xb8f3ff);
+        return;
+      }
+      if (enemy.isTinted) {
+        enemy.clearTint();
       }
       enemy.wobble += delta / 180;
       let tx = this.player.x;
@@ -516,7 +541,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private gainXp(amount: number): void {
-    this.xp += amount * (1 + (this.skills.wisdom ?? 0) * 0.12);
+    this.xp += amount * (1 + (this.skills.wisdom ?? 0) * 0.12) * this.character.passive.xpMultiplier;
     while (this.xp >= xpToNext(this.level)) {
       this.xp -= xpToNext(this.level);
       this.level += 1;
@@ -587,10 +612,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private hurtPlayer(enemy: EnemySprite): void {
-    if (!enemy.active || this.hurtLock > 0 || this.choosing) {
+    if (!enemy.active || this.hurtLock > 0 || this.choosing || this.elapsed < enemy.frozenUntil) {
       return;
     }
-    this.hp -= enemy.touchDamage;
+    const raw = Math.max(1, enemy.touchDamage - this.character.stats.defense);
+    const damage = Math.max(1, Math.round(raw * this.character.passive.damageTakenMultiplier));
+    this.hp -= damage;
     this.hurtLock = 700;
     this.player.setTint(0xff8b9a).setTintMode(Phaser.TintModes.FILL);
     this.time.delayedCall(120, () => {
@@ -598,7 +625,7 @@ export class BattleScene extends Phaser.Scene {
       this.player.setTintMode(Phaser.TintModes.MULTIPLY);
     });
     this.cameras.main.shake(120, 0.008);
-    this.floatText(this.player.x, this.player.y - 28, `-${enemy.touchDamage}`, '#ff8b9a');
+    this.floatText(this.player.x, this.player.y - 28, `-${damage}`, '#ff8b9a');
   }
 
   private findNearestEnemy(): EnemySprite | null {
@@ -619,7 +646,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private might(): number {
-    return 1 + (this.skills.might ?? 0) * 0.12;
+    return (this.character.stats.attack / 10) * (1 + (this.skills.might ?? 0) * 0.12);
   }
 
   private floatText(x: number, y: number, text: string, color: string): void {
@@ -656,6 +683,157 @@ export class BattleScene extends Phaser.Scene {
       enemies: this.enemies.countActive(true),
     };
     EventBus.emit('hud', hud);
+  }
+
+  private createSkillButton(): void {
+    const x = GAME_WIDTH - 78;
+    const y = GAME_HEIGHT - 118;
+    const base = this.add.circle(0, 0, 46, 0x3a2458, 0.92).setStrokeStyle(3, 0xffd0ea, 0.9);
+    const label = this.add
+      .text(0, -6, this.character.active.name, {
+        fontFamily: '"ZCOOL KuaiLe", "Microsoft JhengHei", sans-serif',
+        fontSize: '16px',
+        color: '#fff6fb',
+        align: 'center',
+        wordWrap: { width: 72 },
+      })
+      .setOrigin(0.5);
+    this.skillCooldownLabel = this.add
+      .text(0, 16, '', {
+        fontFamily: '"ZCOOL KuaiLe", "Microsoft JhengHei", sans-serif',
+        fontSize: '14px',
+        color: '#8be7ff',
+      })
+      .setOrigin(0.5);
+    this.skillButton = this.add.container(x, y, [base, label, this.skillCooldownLabel]);
+    this.skillButton.setScrollFactor(0).setDepth(22).setSize(92, 92);
+  }
+
+  private isSkillButtonHit(pointer: Phaser.Input.Pointer): boolean {
+    return Phaser.Math.Distance.Between(pointer.x, pointer.y, GAME_WIDTH - 78, GAME_HEIGHT - 118) <= 54;
+  }
+
+  private updateSkillUi(): void {
+    const remain = Math.max(0, this.skillReadyAt - this.elapsed);
+    this.skillCooldownLabel.setText(remain > 0 ? `${Math.ceil(remain / 1000)}` : '就緒');
+    this.skillButton.setAlpha(remain > 0 ? 0.62 : 1);
+    if (this.skillBanner) {
+      this.skillBanner.setPosition(this.player.x, this.player.y - this.body.length * 1.05);
+      if (this.elapsed >= this.skillBannerUntil && this.skillBanner.alpha > 0 && !this.skillBanner.getData('fading')) {
+        this.skillBanner.setData('fading', true);
+        this.tweens.add({
+          targets: this.skillBanner,
+          alpha: 0,
+          duration: 400,
+          onComplete: () => {
+            this.skillBanner?.destroy();
+            this.skillBanner = undefined;
+          },
+        });
+      }
+    }
+  }
+
+  private castActiveSkill(): void {
+    if (this.ended || this.choosing || this.elapsed < this.skillReadyAt) {
+      return;
+    }
+    this.skillReadyAt = this.elapsed + this.character.active.cooldownMs;
+    this.showSkillBanner(this.character.active.name);
+    if (this.character.active.kind === 'freezeAll') {
+      this.freezeAllEnemies(this.character.active.durationMs ?? 2000);
+      return;
+    }
+    if (this.character.active.kind === 'frontShockwave') {
+      this.castFrontShockwave();
+    }
+  }
+
+  private showSkillBanner(name: string): void {
+    this.skillBanner?.destroy();
+    this.skillBanner = this.add
+      .text(this.player.x, this.player.y - this.body.length * 1.05, name, {
+        fontFamily: '"ZCOOL KuaiLe", "Microsoft JhengHei", sans-serif',
+        fontSize: '28px',
+        color: '#ffe38a',
+        stroke: '#5a2a48',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+    this.skillBannerUntil = this.elapsed + 2000;
+    this.tweens.add({
+      targets: this.skillBanner,
+      y: this.skillBanner.y - 10,
+      duration: 180,
+      yoyo: true,
+    });
+  }
+
+  private freezeAllEnemies(durationMs: number): void {
+    this.enemies.getChildren().forEach((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active) {
+        return;
+      }
+      enemy.frozenUntil = this.elapsed + durationMs;
+      enemy.setVelocity(0, 0);
+      enemy.setTint(0xb8f3ff);
+    });
+    const ring = this.add.circle(this.player.x, this.player.y, 18, 0xffd6ea, 0.28).setDepth(7);
+    this.tweens.add({
+      targets: ring,
+      radius: 220,
+      alpha: 0,
+      duration: 420,
+      onUpdate: () => ring.setRadius(ring.radius),
+      onComplete: () => ring.destroy(),
+    });
+    this.sparkBurst.explode(22, this.player.x, this.player.y);
+  }
+
+  private castFrontShockwave(): void {
+    const skill = this.character.active;
+    const length = bodiesToPixels(skill.lengthBodies ?? 3, this.body.length);
+    const halfWidth = bodiesToPixels(skill.widthBodies ?? 2, this.body.width) / 2;
+    const damage = (skill.damage ?? 42) * this.might();
+    const dir = this.facing.clone();
+    if (dir.lengthSq() < 0.01) {
+      dir.set(0, 1);
+    }
+    dir.normalize();
+    const side = new Phaser.Math.Vector2(-dir.y, dir.x);
+    const wave = this.add
+      .rectangle(
+        this.player.x + dir.x * length * 0.5,
+        this.player.y + dir.y * length * 0.5,
+        halfWidth * 2,
+        length,
+        0xffd08a,
+        0.38,
+      )
+      .setDepth(7)
+      .setRotation(Math.atan2(dir.y, dir.x) + Math.PI / 2);
+    this.tweens.add({
+      targets: wave,
+      alpha: 0,
+      duration: 220,
+      onComplete: () => wave.destroy(),
+    });
+    this.cameras.main.shake(120, 0.006);
+    this.deathBurst.explode(16, this.player.x + dir.x * 36, this.player.y + dir.y * 36);
+    this.enemies.getChildren().forEach((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active) {
+        return;
+      }
+      const offset = new Phaser.Math.Vector2(enemy.x - this.player.x, enemy.y - this.player.y);
+      const forward = offset.dot(dir);
+      const lateral = Math.abs(offset.dot(side));
+      if (forward >= -this.body.length * 0.25 && forward <= length && lateral <= halfWidth) {
+        this.hitEnemy(enemy, damage);
+      }
+    });
   }
 
   private finish(victory: boolean): void {

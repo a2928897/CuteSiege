@@ -10,7 +10,7 @@
     <p class="eyebrow">直屏生存</p>
     <h1>CuteSiege</h1>
     <img class="hero-bear" [src]="selectedPortrait()" [alt]="selected().name" />
-    <p class="lead">{{ selected().name }}上場。每局從 0 級開始，打倒敵人取得經驗，升級時三選一。</p>
+    <p class="lead">點角色就能看數值和技能。每局從 0 級開始，升級時三選一。</p>
     <div class="roster">
       @for (character of characters; track character.id) {
         <button
@@ -24,6 +24,28 @@
         </button>
       }
     </div>
+    <section class="sheet">
+      <h2>{{ selected().name }}</h2>
+      <dl class="attrs">
+        <div><dt>生命</dt><dd>{{ selected().stats.hp }}</dd></div>
+        <div><dt>防禦</dt><dd>{{ selected().stats.defense }}</dd></div>
+        <div><dt>攻擊</dt><dd>{{ selected().stats.attack }}</dd></div>
+        <div><dt>移速</dt><dd>{{ selected().stats.speed }}</dd></div>
+      </dl>
+      <article>
+        <small>主動 · 冷卻 {{ cooldownLabel(selected().active.cooldownMs) }}</small>
+        <strong>{{ selected().active.name }}</strong>
+        <p>{{ selected().active.description }}</p>
+        <p>{{ selected().active.effect }}</p>
+      </article>
+      <article>
+        <small>被動</small>
+        <strong>{{ selected().passive.name }}</strong>
+        <p>{{ selected().passive.description }}</p>
+        <p>{{ selected().passive.effect }}</p>
+      </article>
+      <p class="units">距離以角色身體計算：1 身長是上場後的身高，1 身寬是正面寬度。</p>
+    </section>
     <a class="play" routerLink="/play">開始單機</a>
   </section>
 

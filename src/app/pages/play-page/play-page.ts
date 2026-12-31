@@ -19,7 +19,7 @@ export class PlayPage implements OnInit, OnDestroy {
 
   readonly hud = signal<HudState>({
     hp: 100,
-    maxHp: 100,
+    maxHp: getCharacter(undefined).stats.hp,
     level: 0,
     xp: 0,
     xpToNext: 8,
@@ -43,6 +43,7 @@ export class PlayPage implements OnInit, OnDestroy {
     if (!this.saves.ready()) {
       await this.saves.init();
     }
+    this.hud.update((hud) => ({ ...hud, hp: this.character().stats.hp, maxHp: this.character().stats.hp }));
     EventBus.on('hud', this.onHud);
     EventBus.on('level-up', this.onLevelUp);
     EventBus.on('level-up-closed', this.onLevelClosed);

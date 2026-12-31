@@ -27,10 +27,13 @@ npm run start:api
 
 - 手機：左下虛擬搖桿移動
 - 電腦：WASD 或方向鍵
+- 右下角按鈕施放角色主動技能
 - 武器自動攻擊
 - 升級時三選一，可選武器或技能
 
-同畫面敵人最多 50 個。
+每個角色有不同的生命、防禦、攻擊、移速，以及一招主動技能和一招被動技能。大廳點選角色即可查看技能說明。角色數量增加時，名冊會捲動，詳細資料仍顯示在目前選取的角色下方。
+
+距離以角色身體為單位：1 身長是角色上場後的身高，1 身寬是正面寬度。同畫面敵人最多 50 個。
 
 ## 建置
 
@@ -38,7 +41,9 @@ npm run start:api
 npm run build
 ```
 
-前端產物在 `dist/`。API 映像：
+前端產物在 `dist/`。GitHub Pages 使用 `npm run build:pages`，發佈在 `https://a2928897.github.io/CuteSiege/`。
+
+API 映像：
 
 ```bash
 docker build -t cutesiege-api ./server

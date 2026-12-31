@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CHARACTERS, characterAsset, getCharacter } from '../../core/characters';
+import { CHARACTERS, characterAsset, formatCooldown, getCharacter } from '../../core/characters';
 import { SaveService } from '../../core/save.service';
 
 @Component({
@@ -43,5 +43,9 @@ export class HomePage implements OnInit {
 
   selectCharacter(id: string): void {
     void this.saves.setSelectedCharacter(id);
+  }
+
+  cooldownLabel(cooldownMs: number): string {
+    return formatCooldown(cooldownMs);
   }
 }
