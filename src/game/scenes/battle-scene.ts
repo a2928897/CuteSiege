@@ -83,16 +83,22 @@ export class BattleScene extends Phaser.Scene {
     super('BattleScene');
   }
 
+  preload(): void {
+    this.load.image('bear-front', 'assets/characters/bear/front.png');
+    this.load.image('bear-side', 'assets/characters/bear/side.png');
+    this.load.image('bear-back', 'assets/characters/bear/back.png');
+  }
+
   create(): void {
     createGameTextures(this);
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     this.add.tileSprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH, WORLD_HEIGHT, 'ground');
 
-    this.player = this.physics.add.sprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 'player');
+    this.player = this.physics.add.sprite(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 'bear-front');
     this.player.setCollideWorldBounds(true);
     this.player.setDepth(5);
-    this.player.setCircle(18, 14, 16);
-    this.enableGlow(this.player, 0xff8ec8, 3);
+    this.fitBearSprite();
+    this.enableGlow(this.player, 0xffd6ea, 2);
 
     this.enemies = this.physics.add.group({ maxSize: MAX_ENEMIES, runChildUpdate: false });
     this.shots = this.physics.add.group({ maxSize: 80 });
@@ -223,8 +229,28 @@ export class BattleScene extends Phaser.Scene {
     }
     this.player.setVelocity(vec.x * speed, vec.y * speed);
     if (vec.lengthSq() > 0.04) {
-      this.player.setFlipX(vec.x < 0);
+      this.updateBearFacing(vec.x, vec.y);
     }
+  }
+
+  private fitBearSprite(): void {
+    const height = 92;
+    this.player.setScale(height / this.player.height);
+    this.player.setCircle(this.player.width * 0.28, this.player.width * 0.22, this.player.height * 0.42);
+  }
+
+  private updateBearFacing(x: number, y: number): void {
+    if (Math.abs(x) > Math.abs(y) + 0.08) {
+      this.player.setTexture('bear-side');
+      this.player.setFlipX(x < 0);
+    } else if (y < 0) {
+      this.player.setTexture('bear-back');
+      this.player.setFlipX(false);
+    } else {
+      this.player.setTexture('bear-front');
+      this.player.setFlipX(false);
+    }
+    this.fitBearSprite();
   }
 
   private spawnWave(delta: number): void {

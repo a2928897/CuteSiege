@@ -2,7 +2,8 @@
   <section class="hero">
     <p class="eyebrow">直屏生存</p>
     <h1>CuteSiege</h1>
-    <p class="lead">原創角色糰寶上場。每局從 0 級開始，打倒敵人取得經驗，升級時三選一。</p>
+    <img class="hero-bear" src="assets/characters/bear/front.png" alt="原創小熊角色" />
+    <p class="lead">原創小熊上場。每局從 0 級開始，打倒敵人取得經驗，升級時三選一。</p>
     <a class="play" routerLink="/play">開始單機</a>
   </section>
 
@@ -39,7 +40,7 @@
         <dd>{{ saves.save().bestKills }}</dd>
       </div>
       <div>
-        <dt>糰寶熟練</dt>
+        <dt>小熊熟練</dt>
         <dd>Lv.{{ saves.save().characterMastery['tuanbao']?.level ?? 1 }}</dd>
       </div>
       <div>

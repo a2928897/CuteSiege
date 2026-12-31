@@ -28,24 +28,6 @@ export function createGameTextures(scene: Phaser.Scene): void {
   makeCircle(scene, 'star', 9, 0xffe38a, true);
   makeCircle(scene, 'bubble', 16, 0xb8f3ff, true);
 
-  const player = scene.make.graphics({ x: 0, y: 0 }, false);
-  player.fillStyle(0xffd6ea, 1);
-  player.fillEllipse(32, 36, 46, 40);
-  player.fillStyle(0xfff7fb, 1);
-  player.fillEllipse(32, 30, 34, 24);
-  player.fillStyle(0x3b2448, 1);
-  player.fillCircle(24, 30, 3.2);
-  player.fillCircle(40, 30, 3.2);
-  player.fillStyle(0xff8ec8, 1);
-  player.fillCircle(20, 36, 3);
-  player.fillCircle(44, 36, 3);
-  player.lineStyle(2, 0x3b2448, 1);
-  player.beginPath();
-  player.arc(32, 38, 6, 0.15, Math.PI - 0.15);
-  player.strokePath();
-  player.generateTexture('player', 64, 64);
-  player.destroy();
-
   drawEnemy(scene, 'jelly', 40, 0xff9ad5, false);
   drawEnemy(scene, 'spike', 34, 0xffd36b, true);
   drawEnemy(scene, 'shroom', 46, 0x9dffb0, false);

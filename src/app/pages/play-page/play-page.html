@@ -35,7 +35,7 @@
 
     @if (result(); as run) {
       <section class="overlay">
-        <h2>{{ run.victory ? '守住了！' : '糰寶倒下了' }}</h2>
+        <h2>{{ run.victory ? '守住了！' : '小熊倒下了' }}</h2>
         <p>時間 {{ formatTime(run.survivedMs) }} · 等級 {{ run.level }} · 擊殺 {{ run.kills }}</p>
         <p>獲得 {{ run.gold }} 金幣</p>
         <p class="sync">{{ saves.syncMessage() }}</p>
