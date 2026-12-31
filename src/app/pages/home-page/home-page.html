@@ -1,0 +1,56 @@
+<main class="shell">
+  <section class="hero">
+    <p class="eyebrow">直屏生存</p>
+    <h1>CuteSiege</h1>
+    <p class="lead">原創角色糰寶上場。每局從 0 級開始，打倒敵人取得經驗，升級時三選一。</p>
+    <a class="play" routerLink="/play">開始單機</a>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <div>
+        <h2>連網模式</h2>
+        <p>預設關閉。開啟後才會把進度同步到伺服器。</p>
+      </div>
+      <button type="button" class="toggle" [class.on]="saves.onlineMode()" (click)="toggleOnline()">
+        {{ saves.onlineMode() ? '已開啟' : '已關閉' }}
+      </button>
+    </div>
+    <p class="sync">{{ saves.syncMessage() }}</p>
+  </section>
+
+  <section class="card stats">
+    <h2>本機紀錄</h2>
+    <dl>
+      <div>
+        <dt>金幣</dt>
+        <dd>{{ saves.save().gold }}</dd>
+      </div>
+      <div>
+        <dt>場次</dt>
+        <dd>{{ saves.save().totalRuns }}</dd>
+      </div>
+      <div>
+        <dt>最佳時間</dt>
+        <dd>{{ formatTime(saves.save().bestTimeMs) }}</dd>
+      </div>
+      <div>
+        <dt>最佳擊殺</dt>
+        <dd>{{ saves.save().bestKills }}</dd>
+      </div>
+      <div>
+        <dt>糰寶熟練</dt>
+        <dd>Lv.{{ saves.save().characterMastery['tuanbao']?.level ?? 1 }}</dd>
+      </div>
+      <div>
+        <dt>成就</dt>
+        <dd>{{ saves.save().achievements.length }}</dd>
+      </div>
+    </dl>
+    @if (saves.save().lastRun; as last) {
+      <p class="last">
+        上一局 {{ last.victory ? '勝利' : '倒下' }}，{{ formatTime(last.survivedMs) }}，等級 {{ last.level }}，擊殺 {{ last.kills }}
+      </p>
+    }
+  </section>
+</main>

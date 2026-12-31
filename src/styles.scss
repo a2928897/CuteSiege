@@ -1,1 +1,38 @@
-/* You can add global styles to this file, and also import other style files */
+:root {
+  color-scheme: dark;
+  --bg: #140e24;
+  --bg-2: #22183a;
+  --panel: rgba(28, 20, 48, 0.92);
+  --line: rgba(255, 214, 236, 0.18);
+  --text: #fff6fb;
+  --muted: #d7c4de;
+  --accent: #ff8ec8;
+  --accent-2: #8be7ff;
+  --good: #9dffb0;
+  --danger: #ff8b9a;
+  --shadow: 0 18px 40px rgba(8, 4, 18, 0.45);
+  font-family: "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background:
+    radial-gradient(circle at top, #3a2460 0%, transparent 42%),
+    linear-gradient(180deg, #1a1230 0%, #0d0918 100%);
+  color: var(--text);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}

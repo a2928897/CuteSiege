@@ -1,0 +1,46 @@
+<main class="stage">
+  <section class="phone">
+    <app-phaser-game />
+
+    <header class="hud">
+      <div class="bar hp">
+        <span>HP {{ hud().hp }}/{{ hud().maxHp }}</span>
+        <i [style.width.%]="(hud().hp / hud().maxHp) * 100"></i>
+      </div>
+      <div class="meta">
+        <strong>Lv.{{ hud().level }}</strong>
+        <span>{{ formatTime(hud().timeMs) }}</span>
+        <span>擊殺 {{ hud().kills }}</span>
+      </div>
+      <div class="bar xp">
+        <span>EXP {{ hud().xp }}/{{ hud().xpToNext }}</span>
+        <i [style.width.%]="(hud().xp / hud().xpToNext) * 100"></i>
+      </div>
+    </header>
+
+    @if (choices().length) {
+      <section class="overlay">
+        <h2>升級！選一個</h2>
+        <div class="choices">
+          @for (choice of choices(); track choice.id) {
+            <button type="button" (click)="choose(choice.id)">
+              <small>{{ choice.kind === 'weapon' ? '武器' : '技能' }} · Lv.{{ choice.nextLevel }}</small>
+              <strong>{{ choice.name }}</strong>
+              <span>{{ choice.description }}</span>
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    @if (result(); as run) {
+      <section class="overlay">
+        <h2>{{ run.victory ? '守住了！' : '糰寶倒下了' }}</h2>
+        <p>時間 {{ formatTime(run.survivedMs) }} · 等級 {{ run.level }} · 擊殺 {{ run.kills }}</p>
+        <p>獲得 {{ run.gold }} 金幣</p>
+        <p class="sync">{{ saves.syncMessage() }}</p>
+        <button type="button" class="play" (click)="leave()">回到大廳</button>
+      </section>
+    }
+  </section>
+</main>
