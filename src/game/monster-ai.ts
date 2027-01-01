@@ -25,6 +25,12 @@ export interface EnemySprite extends Phaser.Physics.Arcade.Sprite {
   burnBasis: number;
   chillUntil: number;
   chillBasis: number;
+  slowUntil: number;
+  slowScale: number;
+  stunUntil: number;
+  pushUntil: number;
+  pushX: number;
+  pushY: number;
   uid: number;
   attack: ActiveAttack | null;
   attackIndex: number;
@@ -146,6 +152,15 @@ export class MonsterAi {
     if (blast) {
       this.addCircle(enemy.x, enemy.y, blast.radius, blast.fuseMs, blast.damage, null);
     }
+  }
+
+  popShots(x: number, y: number, radius: number): void {
+    this.shots.getChildren().forEach((child) => {
+      const shot = child as FoeShot;
+      if (shot.active && Phaser.Math.Distance.Between(x, y, shot.x, shot.y) <= radius) {
+        shot.disableBody(true, true);
+      }
+    });
   }
 
   clear(): void {

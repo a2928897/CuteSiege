@@ -35,9 +35,17 @@
         <h2>升級！選一個</h2>
         <div class="choices">
           @for (choice of choices(); track choice.id) {
-            <button type="button" [attr.data-kind]="choice.kind" (click)="choose(choice.id)">
+            <button
+              type="button"
+              [attr.data-kind]="choice.kind"
+              [attr.data-milestone]="choice.milestone"
+              (click)="choose(choice.id)"
+            >
               <small>{{ choice.tag }}</small>
               <strong>{{ choice.name }}</strong>
+              @if (choice.highlight) {
+                <em>{{ choice.highlight }}</em>
+              }
               <span>{{ choice.description }}</span>
             </button>
           }

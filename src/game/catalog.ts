@@ -1,28 +1,11 @@
-export type WeaponId =
-  | 'bunshot'
-  | 'needle'
-  | 'starRing'
-  | 'bubble'
-  | 'boomerang'
-  | 'honey'
-  | 'icicle'
-  | 'candyRain'
-  | 'cotton'
-  | 'macaron'
-  | 'berry'
-  | 'caramel';
 export type SkillId = 'might' | 'haste' | 'boots' | 'vitality' | 'magnet' | 'wisdom' | 'guard' | 'heal';
 export type ElementId = 'magic' | 'fire' | 'lightning' | 'ice';
-
-export interface WeaponDef {
-  id: WeaponId;
-  name: string;
-  description: string;
-}
 
 export interface SkillDef {
   id: SkillId;
   name: string;
+  /** 每一級增加的量。 */
+  amount: number;
   description: string;
 }
 
@@ -42,85 +25,27 @@ export const ELEMENTS: Record<ElementId, ElementDef> = {
   ice: { id: 'ice', name: '冰', color: 0x8be7ff, hitMultiplier: 0.65 },
 };
 
-export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  bunshot: {
-    id: 'bunshot',
-    name: '糰子彈',
-    description: '朝最近的敵人射出發光糰子。',
-  },
-  needle: {
-    id: 'needle',
-    name: '糖針',
-    description: '連續射出細長糖針，適合點殺。',
-  },
-  starRing: {
-    id: 'starRing',
-    name: '星環',
-    description: '星星繞著身體旋轉，靠近就會被擦到。',
-  },
-  bubble: {
-    id: 'bubble',
-    name: '泡泡爆',
-    description: '定期放出一圈泡泡衝擊波。',
-  },
-  boomerang: {
-    id: 'boomerang',
-    name: '奶油迴旋',
-    description: '丟出奶油餅，飛出去後再轉回來。',
-  },
-  honey: {
-    id: 'honey',
-    name: '蜂蜜滴',
-    description: '在附近留下一灘蜂蜜，持續傷害踩到的敵人。',
-  },
-  icicle: {
-    id: 'icicle',
-    name: '冰棒槍',
-    description: '射出能穿透敵人的冰棒。',
-  },
-  candyRain: {
-    id: 'candyRain',
-    name: '糖霜雨',
-    description: '朝附近的敵人落下糖霜。',
-  },
-  cotton: {
-    id: 'cotton',
-    name: '棉花糖雲',
-    description: '身邊繞著一朵棉花糖雲，碰到的敵人會受傷。',
-  },
-  macaron: {
-    id: 'macaron',
-    name: '馬卡龍',
-    description: '馬卡龍打中敵人後會彈向附近另一個敵人。',
-  },
-  berry: {
-    id: 'berry',
-    name: '草莓籽',
-    description: '一次射出三顆草莓籽。',
-  },
-  caramel: {
-    id: 'caramel',
-    name: '焦糖圈',
-    description: '在最近的敵人腳下放出一圈焦糖。',
-  },
-};
-
-export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+/** 元氣升級時另外回復的生命。 */
+export const VITALITY_HEAL = 18;
 
 export const SKILLS: Record<SkillId, SkillDef> = {
-  might: { id: 'might', name: '力氣', description: '所有攻擊傷害提高。' },
-  haste: { id: 'haste', name: '手速', description: '武器攻擊間隔縮短。' },
-  boots: { id: 'boots', name: '軟靴', description: '移動速度提高。' },
-  vitality: { id: 'vitality', name: '元氣', description: '最大生命提高並回復一些生命。' },
-  magnet: { id: 'magnet', name: '吸引', description: '更容易吃到附近的經驗光點。' },
-  wisdom: { id: 'wisdom', name: '悟性', description: '獲得的經驗值提高。' },
-  guard: { id: 'guard', name: '厚毛', description: '防禦力提高。' },
-  heal: { id: 'heal', name: '回血', description: '立刻回復一些生命。' },
+  might: { id: 'might', name: '力氣', amount: 0.12, description: '所有攻擊傷害 +12%。' },
+  haste: { id: 'haste', name: '手速', amount: 0.1, description: '武器速度 +10%。' },
+  boots: { id: 'boots', name: '軟靴', amount: 0.08, description: '移動速度 +8%。' },
+  vitality: {
+    id: 'vitality',
+    name: '元氣',
+    amount: 12,
+    description: `最大生命 +12，並回復 ${VITALITY_HEAL} 點生命。`,
+  },
+  magnet: { id: 'magnet', name: '吸引', amount: 22, description: '吸取經驗光點的距離 +31%。' },
+  wisdom: { id: 'wisdom', name: '悟性', amount: 0.12, description: '獲得的經驗值 +12%。' },
+  guard: { id: 'guard', name: '厚毛', amount: 1, description: '每次受到的傷害 -1。' },
+  heal: { id: 'heal', name: '回血', amount: 22, description: '立刻回復 22 點生命。' },
 };
 
 export const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
 
-export const MAX_WEAPON_LEVEL = 6;
 export const MAX_WEAPON_COUNT = 6;
 export const MAX_SKILL_LEVEL = 6;
 export const MAX_ACTIVE_UPGRADE = 6;

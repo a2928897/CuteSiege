@@ -67,6 +67,9 @@ export interface UpgradeChoice {
   name: string;
   description: string;
   nextLevel: number;
+  /** 武器的大升級（3 級）與特殊能力（6 級），升級卡會特別標示。 */
+  milestone?: 'leap' | 'special';
+  highlight?: string;
   element?: string;
 }
 
