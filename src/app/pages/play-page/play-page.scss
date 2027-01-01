@@ -148,6 +148,25 @@
   color: #8be7ff;
 }
 
+.choices button[data-milestone='leap'] {
+  border: 2px solid #ffd36b;
+  box-shadow: 0 0 16px rgba(255, 211, 107, 0.4);
+}
+
+.choices button[data-milestone='special'] {
+  border: 2px solid #ff8ec8;
+  background: linear-gradient(135deg, #5a2a78, #7a2f5e);
+  box-shadow: 0 0 22px rgba(255, 142, 200, 0.65);
+}
+
+.choices em {
+  display: block;
+  margin: 4px 0;
+  color: #ffe38a;
+  font-style: normal;
+  font-weight: 700;
+}
+
 .choices strong {
   display: block;
   margin: 4px 0;

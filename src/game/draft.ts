@@ -6,14 +6,18 @@ import {
   MAX_ACTIVE_UPGRADE,
   MAX_SKILL_LEVEL,
   MAX_WEAPON_COUNT,
-  MAX_WEAPON_LEVEL,
   SKILL_IDS,
   SKILLS,
   SkillId,
+} from './catalog';
+import {
+  LEAP_LEVEL,
+  MAX_WEAPON_LEVEL,
   WEAPON_IDS,
   WEAPONS,
   WeaponId,
-} from './catalog';
+  describeUpgrade,
+} from './weapons';
 
 export interface DraftState {
   weapons: Partial<Record<WeaponId, number>>;
@@ -59,12 +63,24 @@ export function weaponCandidates(
         kind: 'weapon' as const,
         tag: `武器 · ${ELEMENTS[element].name} · Lv.${nextLevel}`,
         name: weapon.name,
-        description: level === 0 ? weapon.description : `${weapon.description} 升到 ${nextLevel} 級。`,
+        description: level === 0 ? weapon.description : describeUpgrade(id, nextLevel).join('、'),
         nextLevel,
+        ...milestone(id, nextLevel),
         element,
       },
     ];
   });
+}
+
+function milestone(id: WeaponId, level: number): Pick<UpgradeChoice, 'milestone' | 'highlight'> {
+  if (level === LEAP_LEVEL) {
+    return { milestone: 'leap', highlight: '大幅強化' };
+  }
+  if (level === MAX_WEAPON_LEVEL) {
+    const { name, description } = WEAPONS[id].special;
+    return { milestone: 'special', highlight: `特殊能力「${name}」：${description}` };
+  }
+  return {};
 }
 
 export function boostCandidates(boosts: Partial<Record<SkillId, number>>): UpgradeChoice[] {
@@ -80,7 +96,7 @@ export function boostCandidates(boosts: Partial<Record<SkillId, number>>): Upgra
         kind: 'boost' as const,
         tag: id === 'heal' ? '能力' : `能力 · Lv.${nextLevel}`,
         name: SKILLS[id].name,
-        description: id === 'heal' || level === 0 ? SKILLS[id].description : `${SKILLS[id].description} 升到 ${nextLevel} 級。`,
+        description: SKILLS[id].description,
         nextLevel,
       },
     ];
