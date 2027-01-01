@@ -1,41 +1,149 @@
 import Phaser from 'phaser';
 
-function makeCircle(
-  scene: Phaser.Scene,
-  key: string,
-  radius: number,
-  color: number,
-  glow = false,
-): void {
-  const size = radius * 2 + 8;
-  const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  if (glow) {
-    g.fillStyle(color, 0.22);
-    g.fillCircle(size / 2, size / 2, radius + 3);
-  }
-  g.fillStyle(color, 1);
-  g.fillCircle(size / 2, size / 2, radius);
-  g.generateTexture(key, size, size);
+function beginTexture(scene: Phaser.Scene): Phaser.GameObjects.Graphics {
+  return scene.make.graphics({ x: 0, y: 0 }, false);
+}
+
+function finishTexture(g: Phaser.GameObjects.Graphics, key: string, width: number, height: number): void {
+  g.generateTexture(key, width, height);
   g.destroy();
 }
 
+function glowDot(g: Phaser.GameObjects.Graphics, x: number, y: number, radius: number, color: number, alpha: number): void {
+  g.fillStyle(color, alpha);
+  g.fillCircle(x, y, radius);
+}
+
 export function createGameTextures(scene: Phaser.Scene): void {
-  makeCircle(scene, 'dot', 6, 0xffffff, true);
-  makeCircle(scene, 'spark', 4, 0xfff1a8, true);
-  makeCircle(scene, 'xp', 7, 0x8be7ff, true);
-  makeCircle(scene, 'shot', 8, 0xffc6ea, true);
-  makeCircle(scene, 'needle', 5, 0xfff3c4, true);
-  makeCircle(scene, 'star', 9, 0xffe38a, true);
-  makeCircle(scene, 'bubble', 16, 0xb8f3ff, true);
-  makeCircle(scene, 'boomerang', 10, 0xffc08a, true);
-  makeCircle(scene, 'honey', 12, 0xffb15a, true);
-  makeCircle(scene, 'icicle', 7, 0xb8f3ff, true);
-  makeCircle(scene, 'candy', 6, 0xffe066, true);
-  makeCircle(scene, 'shard', 5, 0xd7f6ff, true);
-  makeCircle(scene, 'cotton', 14, 0xfff4fb, true);
-  makeCircle(scene, 'macaron', 9, 0xffd0ea, true);
-  makeCircle(scene, 'berry', 5, 0xff8b9a, true);
-  makeCircle(scene, 'caramel', 11, 0xffc08a, true);
+  const spark = beginTexture(scene);
+  glowDot(spark, 8, 8, 7, 0xfff1a8, 0.28);
+  glowDot(spark, 8, 8, 4, 0xffffff, 1);
+  finishTexture(spark, 'spark', 16, 16);
+
+  const dot = beginTexture(scene);
+  glowDot(dot, 9, 9, 8, 0xffffff, 0.28);
+  glowDot(dot, 9, 9, 5, 0xffffff, 1);
+  finishTexture(dot, 'dot', 18, 18);
+
+  const xp = beginTexture(scene);
+  glowDot(xp, 10, 10, 9, 0x8be7ff, 0.3);
+  glowDot(xp, 10, 10, 6, 0xd7fbff, 1);
+  glowDot(xp, 8, 8, 2, 0xffffff, 0.9);
+  finishTexture(xp, 'xp', 20, 20);
+
+  const shot = beginTexture(scene);
+  glowDot(shot, 14, 14, 12, 0xffffff, 0.22);
+  glowDot(shot, 14, 15, 9, 0xfff4fb, 1);
+  glowDot(shot, 11, 11, 3, 0xffffff, 0.85);
+  finishTexture(shot, 'shot', 28, 28);
+
+  const needle = beginTexture(scene);
+  needle.fillStyle(0xffffff, 0.22);
+  needle.fillEllipse(16, 16, 30, 12);
+  needle.fillStyle(0xfff8e4, 1);
+  needle.fillTriangle(2, 16, 24, 10, 24, 22);
+  needle.fillStyle(0xffffff, 1);
+  needle.fillTriangle(22, 11, 30, 16, 22, 21);
+  finishTexture(needle, 'needle', 32, 32);
+
+  const star = beginTexture(scene);
+  glowDot(star, 14, 14, 12, 0xffffff, 0.2);
+  star.fillStyle(0xfff4c8, 1);
+  star.fillPoints(starPoints(14, 14, 11, 5), true);
+  glowDot(star, 14, 14, 3.2, 0xffffff, 0.9);
+  finishTexture(star, 'star', 28, 28);
+
+  const bubble = beginTexture(scene);
+  bubble.lineStyle(3, 0xffffff, 0.9);
+  bubble.strokeCircle(18, 18, 13);
+  bubble.fillStyle(0xffffff, 0.18);
+  bubble.fillCircle(18, 18, 12);
+  glowDot(bubble, 13, 13, 3.5, 0xffffff, 0.8);
+  finishTexture(bubble, 'bubble', 36, 36);
+
+  const boomerang = beginTexture(scene);
+  boomerang.fillStyle(0xffffff, 0.2);
+  boomerang.fillCircle(15, 15, 13);
+  boomerang.fillStyle(0xfff1dc, 1);
+  boomerang.fillEllipse(15, 15, 24, 10);
+  boomerang.fillStyle(0xffffff, 0.9);
+  boomerang.fillEllipse(12, 13, 8, 4);
+  finishTexture(boomerang, 'boomerang', 30, 30);
+
+  const honey = beginTexture(scene);
+  honey.fillStyle(0xffffff, 0.2);
+  honey.fillCircle(14, 14, 12);
+  honey.fillStyle(0xfff0c8, 1);
+  honey.fillEllipse(14, 16, 16, 18);
+  glowDot(honey, 11, 12, 3, 0xffffff, 0.7);
+  finishTexture(honey, 'honey', 28, 28);
+
+  const icicle = beginTexture(scene);
+  icicle.fillStyle(0xffffff, 0.2);
+  icicle.fillEllipse(17, 17, 30, 14);
+  icicle.fillStyle(0xe8fbff, 1);
+  icicle.fillTriangle(3, 17, 22, 10, 22, 24);
+  icicle.fillStyle(0xffffff, 0.95);
+  icicle.fillTriangle(20, 11, 32, 17, 20, 23);
+  finishTexture(icicle, 'icicle', 34, 34);
+
+  const candy = beginTexture(scene);
+  glowDot(candy, 11, 11, 10, 0xffffff, 0.22);
+  glowDot(candy, 11, 12, 7, 0xfff6c8, 1);
+  glowDot(candy, 9, 9, 2.4, 0xffffff, 0.85);
+  finishTexture(candy, 'candy', 22, 22);
+
+  const shard = beginTexture(scene);
+  shard.fillStyle(0xe8fbff, 1);
+  shard.fillTriangle(10, 2, 16, 17, 4, 17);
+  shard.fillStyle(0xffffff, 0.8);
+  shard.fillTriangle(10, 5, 13, 15, 8, 15);
+  finishTexture(shard, 'shard', 20, 20);
+
+  const cotton = beginTexture(scene);
+  glowDot(cotton, 18, 20, 12, 0xffffff, 0.9);
+  glowDot(cotton, 11, 16, 8, 0xfff7fc, 0.95);
+  glowDot(cotton, 25, 16, 8, 0xfff7fc, 0.95);
+  glowDot(cotton, 18, 12, 7, 0xffffff, 0.9);
+  finishTexture(cotton, 'cotton', 36, 36);
+
+  const macaron = beginTexture(scene);
+  macaron.fillStyle(0xffffff, 0.2);
+  macaron.fillCircle(13, 13, 12);
+  macaron.fillStyle(0xfff0f6, 1);
+  macaron.fillEllipse(13, 9, 18, 10);
+  macaron.fillEllipse(13, 17, 18, 10);
+  macaron.fillStyle(0xffd6ea, 1);
+  macaron.fillRect(5, 11, 16, 4);
+  finishTexture(macaron, 'macaron', 26, 26);
+
+  const berry = beginTexture(scene);
+  glowDot(berry, 8, 8, 7, 0xffffff, 0.22);
+  glowDot(berry, 8, 8, 5, 0xffe4ea, 1);
+  glowDot(berry, 6, 6, 1.6, 0xffffff, 0.85);
+  finishTexture(berry, 'berry', 16, 16);
+
+  const caramel = beginTexture(scene);
+  caramel.lineStyle(4, 0xfff0d2, 1);
+  caramel.strokeCircle(14, 14, 9);
+  caramel.fillStyle(0xffffff, 0.16);
+  caramel.fillCircle(14, 14, 8);
+  finishTexture(caramel, 'caramel', 28, 28);
+
+  const flake = beginTexture(scene);
+  flake.lineStyle(2, 0xffffff, 0.95);
+  for (let i = 0; i < 3; i += 1) {
+    const angle = (Math.PI * i) / 3;
+    flake.lineBetween(9 - Math.cos(angle) * 7, 9 - Math.sin(angle) * 7, 9 + Math.cos(angle) * 7, 9 + Math.sin(angle) * 7);
+  }
+  finishTexture(flake, 'flake', 18, 18);
+
+  const heart = beginTexture(scene);
+  heart.fillStyle(0xffd6ea, 1);
+  heart.fillCircle(7, 8, 4);
+  heart.fillCircle(13, 8, 4);
+  heart.fillTriangle(3.4, 9, 16.6, 9, 10, 17);
+  finishTexture(heart, 'heart', 20, 20);
 
   drawEnemy(scene, 'jelly', 40, 0xff9ad5, false);
   drawEnemy(scene, 'spike', 34, 0xffd36b, true);
@@ -53,6 +161,16 @@ export function createGameTextures(scene: Phaser.Scene): void {
   tile.strokeRect(0, 0, 64, 64);
   tile.generateTexture('ground', 64, 64);
   tile.destroy();
+}
+
+function starPoints(cx: number, cy: number, outer: number, inner: number): Phaser.Math.Vector2[] {
+  const points: Phaser.Math.Vector2[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const radius = i % 2 === 0 ? outer : inner;
+    const angle = -Math.PI / 2 + (Math.PI * i) / 5;
+    points.push(new Phaser.Math.Vector2(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius));
+  }
+  return points;
 }
 
 function drawEnemy(
