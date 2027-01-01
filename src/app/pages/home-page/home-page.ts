@@ -3,10 +3,11 @@ import { RouterLink } from '@angular/router';
 import { CHARACTERS, characterAsset, formatCooldown, getCharacter } from '../../core/characters';
 import { PwaInstallService } from '../../core/pwa-install.service';
 import { SaveService } from '../../core/save.service';
+import { MusicMenu } from '../../music/music-menu';
 
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink],
+  imports: [MusicMenu, RouterLink],
   templateUrl: './home-page.html',
   styleUrl: './home-page.scss',
 })

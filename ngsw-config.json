@@ -23,7 +23,17 @@
       "resources": {
         "files": [
           "/assets/**",
-          "/icons/**"
+          "/icons/**",
+          "!/assets/music/**"
+        ]
+      }
+    },
+    {
+      "name": "music",
+      "installMode": "prefetch",
+      "resources": {
+        "files": [
+          "/assets/music/**"
         ]
       }
     }

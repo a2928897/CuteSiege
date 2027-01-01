@@ -5,10 +5,11 @@ import { EventBus } from '../../core/event-bus';
 import { HudState, RunResult, UpgradeChoice } from '../../core/models';
 import { SaveService } from '../../core/save.service';
 import { PhaserGame } from '../../game/phaser-game';
+import { MusicMenu } from '../../music/music-menu';
 
 @Component({
   selector: 'app-play-page',
-  imports: [PhaserGame],
+  imports: [MusicMenu, PhaserGame],
   templateUrl: './play-page.html',
   styleUrl: './play-page.scss',
 })
