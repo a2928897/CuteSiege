@@ -56,6 +56,19 @@ npm run start:api
 
 血量、傷害、招式與生怪節奏都集中在 `src/game/monsters.ts`。
 
+## 音樂
+
+大廳、戰鬥和王戰各有一首背景音樂，第一次點擊或按鍵後開始播放，切到背景會暫停。大廳卡片右上角和戰鬥畫面上方的音符按鈕可以開關音樂、調整音量，設定只存在這台裝置。
+
+曲子全部由 `tools/music/` 的程式作曲並合成，沒有使用第三方音樂或取樣。修改樂譜後需要 `ffmpeg` 重新產生：
+
+```bash
+npm run music        # 產生 public/assets/music/*.mp3
+npm run music:check  # 檢查削波、響度、靜音與循環接縫
+```
+
+速度和小節數定義在 `src/app/music/music-tracks.ts`，產生檔案和播放時的循環點都以它為準。
+
 ## 建置
 
 ```bash

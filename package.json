@@ -8,6 +8,8 @@
     "build:pages": "ng build --base-href /CuteSiege/",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "music": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/music/render.mjs",
+    "music:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/music/check.mjs",
     "start:api": "node server/src/server.js"
   },
   "private": true,
