@@ -32,11 +32,14 @@ interface EnemySprite extends Phaser.Physics.Arcade.Sprite {
   moveSpeed: number;
   wobble: number;
   frozenUntil: number;
+  flashUntil: number;
+  starFxAt: number;
 }
 
 interface ShotSprite extends Phaser.Physics.Arcade.Sprite {
   damage: number;
   life: number;
+  trailAt: number;
 }
 
 interface XpOrb extends Phaser.Physics.Arcade.Sprite {
@@ -85,6 +88,7 @@ export class BattleScene extends Phaser.Scene {
   private skills: Partial<Record<SkillId, number>> = {};
   private ended = false;
   private choosing = false;
+  private hudAt = 0;
   private character: CharacterDef = getCharacter('tuanbao');
   private onChoose = (payload?: unknown) => this.applyChoice(String(payload ?? ''));
 
@@ -134,6 +138,8 @@ export class BattleScene extends Phaser.Scene {
       scale: { start: 0.9, end: 0 },
       alpha: { start: 1, end: 0 },
       blendMode: 'ADD',
+      maxParticles: 160,
+      maxAliveParticles: 160,
     });
     this.deathBurst = this.add.particles(0, 0, 'dot', {
       emitting: false,
@@ -142,6 +148,8 @@ export class BattleScene extends Phaser.Scene {
       scale: { start: 1.1, end: 0 },
       alpha: { start: 0.95, end: 0 },
       blendMode: 'ADD',
+      maxParticles: 180,
+      maxAliveParticles: 180,
     });
     this.trail = this.add.particles(0, 0, 'spark', {
       emitting: false,
@@ -150,6 +158,8 @@ export class BattleScene extends Phaser.Scene {
       scale: { start: 0.45, end: 0 },
       alpha: { start: 0.7, end: 0 },
       blendMode: 'ADD',
+      maxParticles: 220,
+      maxAliveParticles: 220,
     });
     this.sparkBurst.setDepth(8);
     this.deathBurst.setDepth(8);
@@ -187,7 +197,10 @@ export class BattleScene extends Phaser.Scene {
     this.updateShots(delta);
     this.updateOrbs();
     this.spawnWave(delta);
-    this.emitHud();
+    if (this.elapsed - this.hudAt >= 100) {
+      this.hudAt = this.elapsed;
+      this.emitHud();
+    }
 
     if (this.hp <= 0) {
       this.finish(false);
@@ -318,6 +331,8 @@ export class BattleScene extends Phaser.Scene {
     enemy.moveSpeed = def.speed;
     enemy.wobble = Math.random() * Math.PI * 2;
     enemy.frozenUntil = 0;
+    enemy.flashUntil = 0;
+    enemy.starFxAt = 0;
     enemy.setCircle(def.radius, enemy.width / 2 - def.radius, enemy.height / 2 - def.radius);
     enemy.setDepth(3);
     enemy.clearTint();
@@ -335,8 +350,11 @@ export class BattleScene extends Phaser.Scene {
         enemy.setTint(0xb8f3ff);
         return;
       }
-      if (enemy.isTinted) {
+      if (this.elapsed < enemy.flashUntil) {
+        enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      } else if (enemy.isTinted) {
         enemy.clearTint();
+        enemy.setTintMode(Phaser.TintModes.MULTIPLY);
       }
       enemy.wobble += delta / 180;
       let tx = this.player.x;
@@ -390,6 +408,7 @@ export class BattleScene extends Phaser.Scene {
       shot.setTexture(texture);
       shot.damage = damage * this.might();
       shot.life = 900;
+      shot.trailAt = 0;
       shot.setDepth(6);
       shot.setCircle(8, shot.width / 2 - 8, shot.height / 2 - 8);
       this.physics.velocityFromRotation(angle, speed, shot.body!.velocity);
@@ -429,7 +448,11 @@ export class BattleScene extends Phaser.Scene {
       }
       this.stars.forEach((star) => {
         if (star.active && Phaser.Math.Distance.Between(star.x, star.y, enemy.x, enemy.y) < 24) {
-          this.hitEnemy(enemy, (4 + level * 1.6) * this.might() * (delta / 180));
+          const quiet = this.elapsed < enemy.starFxAt;
+          if (!quiet) {
+            enemy.starFxAt = this.elapsed + 180;
+          }
+          this.hitEnemy(enemy, (4 + level * 1.6) * this.might() * (delta / 180), undefined, quiet);
         }
       });
     });
@@ -472,7 +495,10 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
       shot.life -= delta;
-      this.trail.emitParticleAt(shot.x, shot.y, 1);
+      if (this.elapsed - shot.trailAt >= 40) {
+        shot.trailAt = this.elapsed;
+        this.trail.emitParticleAt(shot.x, shot.y, 1);
+      }
       if (shot.life <= 0) {
         shot.disableBody(true, true);
       }
@@ -493,16 +519,18 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  private hitEnemy(enemy: EnemySprite, damage: number, shot?: ShotSprite): void {
+  private hitEnemy(enemy: EnemySprite, damage: number, shot?: ShotSprite, quiet = false): void {
     if (!enemy.active) {
       return;
     }
     enemy.hp -= damage;
-    enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
-    this.time.delayedCall(60, () => enemy.active && enemy.clearTint());
-    this.sparkBurst.explode(5, enemy.x, enemy.y);
-    this.floatText(enemy.x, enemy.y - 16, `${Math.max(1, Math.round(damage))}`, '#fff4c2');
-    this.gainXp(1);
+    if (!quiet) {
+      enemy.flashUntil = this.elapsed + 60;
+      enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      this.sparkBurst.explode(5, enemy.x, enemy.y);
+      this.floatText(enemy.x, enemy.y - 16, `${Math.max(1, Math.round(damage))}`, '#fff4c2');
+      this.gainXp(1);
+    }
     shot?.disableBody(true, true);
     if (enemy.hp <= 0) {
       this.killEnemy(enemy);
@@ -545,17 +573,22 @@ export class BattleScene extends Phaser.Scene {
     while (this.xp >= xpToNext(this.level)) {
       this.xp -= xpToNext(this.level);
       this.level += 1;
-      this.openLevelUp();
+      const choices = this.rollChoices();
+      if (choices.length === 0) {
+        this.emitHud();
+        continue;
+      }
+      this.openLevelUp(choices);
       this.emitHud();
       break;
     }
   }
 
-  private openLevelUp(): void {
+  private openLevelUp(choices: UpgradeChoice[]): void {
     this.choosing = true;
     this.physics.pause();
     this.player.setVelocity(0, 0);
-    EventBus.emit('level-up', this.rollChoices());
+    EventBus.emit('level-up', choices);
   }
 
   private rollChoices(): UpgradeChoice[] {
@@ -803,23 +836,7 @@ export class BattleScene extends Phaser.Scene {
     }
     dir.normalize();
     const side = new Phaser.Math.Vector2(-dir.y, dir.x);
-    const wave = this.add
-      .rectangle(
-        this.player.x + dir.x * length * 0.5,
-        this.player.y + dir.y * length * 0.5,
-        halfWidth * 2,
-        length,
-        0xffd08a,
-        0.38,
-      )
-      .setDepth(7)
-      .setRotation(Math.atan2(dir.y, dir.x) + Math.PI / 2);
-    this.tweens.add({
-      targets: wave,
-      alpha: 0,
-      duration: 220,
-      onComplete: () => wave.destroy(),
-    });
+    this.playShockwave(dir, length, halfWidth);
     this.cameras.main.shake(120, 0.006);
     this.deathBurst.explode(16, this.player.x + dir.x * 36, this.player.y + dir.y * 36);
     this.enemies.getChildren().forEach((child) => {
@@ -834,6 +851,51 @@ export class BattleScene extends Phaser.Scene {
         this.hitEnemy(enemy, damage);
       }
     });
+  }
+
+  private playShockwave(dir: Phaser.Math.Vector2, length: number, halfWidth: number): void {
+    const originX = this.player.x;
+    const originY = this.player.y;
+    const angle = Math.atan2(dir.y, dir.x);
+    const spread = Math.max(0.42, Math.atan2(halfWidth, Math.max(length * 0.7, 1)));
+    const wave = this.add.graphics().setDepth(7);
+    const strokeArc = (radius: number, width: number, color: number, alpha: number, arcSpread: number) => {
+      if (radius < 6 || alpha <= 0.03) {
+        return;
+      }
+      wave.lineStyle(width, color, alpha);
+      wave.beginPath();
+      wave.arc(originX, originY, radius, angle - arcSpread, angle + arcSpread, false, 0.03);
+      wave.strokePath();
+    };
+    const draw = (progress: number) => {
+      const travel = 1 - (1 - progress) * (1 - progress);
+      const radius = 18 + (length - 18) * travel;
+      const fade = Math.max(0, 1 - progress);
+      wave.clear();
+      strokeArc(radius + 8, 26, 0xffc978, 0.32 * fade, spread);
+      strokeArc(radius, 12, 0xffffff, fade, spread);
+      strokeArc(Math.max(14, radius - 16), 6, 0xffe08a, 0.95 * fade, spread * 0.9);
+      strokeArc(Math.max(10, radius - 34), 4, 0xfff6d8, 0.6 * fade, spread * 0.72);
+      strokeArc(Math.max(8, radius - 54), 3, 0xffb15a, 0.35 * fade, spread * 0.55);
+    };
+    draw(0);
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 500,
+      ease: 'Cubic.easeOut',
+      onUpdate: (tween) => draw(tween.progress),
+      onComplete: () => wave.destroy(),
+    });
+    for (let i = -2; i <= 2; i += 1) {
+      const sparkAngle = angle + (spread * i) / 2.2;
+      this.sparkBurst.explode(
+        5,
+        originX + Math.cos(sparkAngle) * length * 0.42,
+        originY + Math.sin(sparkAngle) * length * 0.42,
+      );
+    }
   }
 
   private finish(victory: boolean): void {
