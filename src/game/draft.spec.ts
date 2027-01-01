@@ -2,6 +2,7 @@ import { rollDraft, weaponCandidates } from './draft';
 
 const base = {
   weapons: { bunshot: 1 },
+  weaponElements: { bunshot: 'magic' as const },
   boosts: {},
   activePower: 0,
   activeCooldown: 0,
@@ -29,10 +30,10 @@ describe('draft', () => {
       boomerang: 1,
       honey: 1,
     };
-    const ids = weaponCandidates(weapons).map((choice) => choice.id);
-    expect(ids).toContain('weapon:honey');
-    expect(ids).not.toContain('weapon:icicle');
-    expect(ids).not.toContain('weapon:candyRain');
+    const ids = weaponCandidates(weapons, {}, () => 0).map((choice) => choice.id);
+    expect(ids.some((id) => id.startsWith('weapon:honey:'))).toBe(true);
+    expect(ids.some((id) => id.startsWith('weapon:icicle:'))).toBe(false);
+    expect(ids.some((id) => id.startsWith('weapon:candyRain:'))).toBe(false);
   });
 
   it('falls back to a heal card when every upgrade is maxed', () => {
@@ -59,5 +60,12 @@ describe('draft', () => {
       activeCooldown: 6,
     });
     expect(choices.some((choice) => choice.id === 'boost:heal')).toBe(true);
+  });
+
+  it('keeps the locked element when the same weapon is offered again', () => {
+    const choices = weaponCandidates({ bunshot: 1, needle: 2 }, { bunshot: 'fire', needle: 'ice' }, () => 0.9);
+    const needle = choices.find((choice) => choice.name === '糖針');
+    expect(needle?.tag).toBe('武器 · 冰 · Lv.3');
+    expect(needle?.id).toBe('weapon:needle:ice');
   });
 });

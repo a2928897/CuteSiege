@@ -32,6 +32,10 @@ export function createGameTextures(scene: Phaser.Scene): void {
   makeCircle(scene, 'icicle', 7, 0xb8f3ff, true);
   makeCircle(scene, 'candy', 6, 0xffe066, true);
   makeCircle(scene, 'shard', 5, 0xd7f6ff, true);
+  makeCircle(scene, 'cotton', 14, 0xfff4fb, true);
+  makeCircle(scene, 'macaron', 9, 0xffd0ea, true);
+  makeCircle(scene, 'berry', 5, 0xff8b9a, true);
+  makeCircle(scene, 'caramel', 11, 0xffc08a, true);
 
   drawEnemy(scene, 'jelly', 40, 0xff9ad5, false);
   drawEnemy(scene, 'spike', 34, 0xffd36b, true);

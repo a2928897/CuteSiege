@@ -58,6 +58,7 @@ export interface UpgradeChoice {
   name: string;
   description: string;
   nextLevel: number;
+  element?: string;
 }
 
 export interface RunResult {

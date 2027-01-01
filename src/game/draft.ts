@@ -1,6 +1,8 @@
 import { UpgradeChoice } from '../app/core/models';
 import {
+  ELEMENT_IDS,
   ELEMENTS,
+  ElementId,
   MAX_ACTIVE_UPGRADE,
   MAX_SKILL_LEVEL,
   MAX_WEAPON_COUNT,
@@ -15,6 +17,7 @@ import {
 
 export interface DraftState {
   weapons: Partial<Record<WeaponId, number>>;
+  weaponElements: Partial<Record<WeaponId, ElementId>>;
   boosts: Partial<Record<SkillId, number>>;
   activePower: number;
   activeCooldown: number;
@@ -29,7 +32,15 @@ export function ownedWeaponCount(weapons: Partial<Record<WeaponId, number>>): nu
   return WEAPON_IDS.filter((id) => (weapons[id] ?? 0) > 0).length;
 }
 
-export function weaponCandidates(weapons: Partial<Record<WeaponId, number>>): UpgradeChoice[] {
+export function rollElement(rng: Rng = Math.random): ElementId {
+  return ELEMENT_IDS[Math.floor(rng() * ELEMENT_IDS.length)];
+}
+
+export function weaponCandidates(
+  weapons: Partial<Record<WeaponId, number>>,
+  weaponElements: Partial<Record<WeaponId, ElementId>>,
+  rng: Rng = Math.random,
+): UpgradeChoice[] {
   const owned = ownedWeaponCount(weapons);
   return WEAPON_IDS.flatMap((id) => {
     const level = weapons[id] ?? 0;
@@ -41,14 +52,16 @@ export function weaponCandidates(weapons: Partial<Record<WeaponId, number>>): Up
     }
     const weapon = WEAPONS[id];
     const nextLevel = level + 1;
+    const element = weaponElements[id] ?? rollElement(rng);
     return [
       {
-        id: `weapon:${id}`,
+        id: `weapon:${id}:${element}`,
         kind: 'weapon' as const,
-        tag: `武器 · ${ELEMENTS[weapon.element].name} · Lv.${nextLevel}`,
+        tag: `武器 · ${ELEMENTS[element].name} · Lv.${nextLevel}`,
         name: weapon.name,
         description: level === 0 ? weapon.description : `${weapon.description} 升到 ${nextLevel} 級。`,
         nextLevel,
+        element,
       },
     ];
   });
@@ -102,7 +115,7 @@ export function activeCandidates(state: DraftState): UpgradeChoice[] {
 
 export function rollDraft(state: DraftState, rng: Rng = Math.random): UpgradeChoice[] {
   const boosts = boostCandidates(state.boosts);
-  const weapons = weaponCandidates(state.weapons);
+  const weapons = weaponCandidates(state.weapons, state.weaponElements, rng);
   const actives = activeCandidates(state);
   const picked: UpgradeChoice[] = [];
 

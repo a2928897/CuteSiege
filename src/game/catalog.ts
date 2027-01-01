@@ -6,7 +6,11 @@ export type WeaponId =
   | 'boomerang'
   | 'honey'
   | 'icicle'
-  | 'candyRain';
+  | 'candyRain'
+  | 'cotton'
+  | 'macaron'
+  | 'berry'
+  | 'caramel';
 export type SkillId = 'might' | 'haste' | 'boots' | 'vitality' | 'magnet' | 'wisdom' | 'guard' | 'heal';
 export type EnemyKind = 'jelly' | 'spike' | 'shroom' | 'bat' | 'elite';
 export type ElementId = 'magic' | 'fire' | 'lightning' | 'ice';
@@ -15,7 +19,6 @@ export interface WeaponDef {
   id: WeaponId;
   name: string;
   description: string;
-  element: ElementId;
 }
 
 export interface SkillDef {
@@ -42,6 +45,8 @@ export interface EnemyDef {
   tint: number;
 }
 
+export const ELEMENT_IDS: ElementId[] = ['magic', 'fire', 'lightning', 'ice'];
+
 export const ELEMENTS: Record<ElementId, ElementDef> = {
   magic: { id: 'magic', name: '魔法', color: 0xc89bff, hitMultiplier: 1 },
   fire: { id: 'fire', name: '火', color: 0xff7a4d, hitMultiplier: 0.85 },
@@ -54,49 +59,61 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     id: 'bunshot',
     name: '糰子彈',
     description: '朝最近的敵人射出發光糰子。',
-    element: 'magic',
   },
   needle: {
     id: 'needle',
     name: '糖針',
     description: '連續射出細長糖針，適合點殺。',
-    element: 'magic',
   },
   starRing: {
     id: 'starRing',
     name: '星環',
     description: '星星繞著身體旋轉，靠近就會被擦到。',
-    element: 'lightning',
   },
   bubble: {
     id: 'bubble',
     name: '泡泡爆',
     description: '定期放出一圈泡泡衝擊波。',
-    element: 'ice',
   },
   boomerang: {
     id: 'boomerang',
     name: '奶油迴旋',
     description: '丟出奶油餅，飛出去後再轉回來。',
-    element: 'fire',
   },
   honey: {
     id: 'honey',
     name: '蜂蜜滴',
-    description: '在附近留下一灘蜂蜜，持續灼傷踩到的敵人。',
-    element: 'fire',
+    description: '在附近留下一灘蜂蜜，持續傷害踩到的敵人。',
   },
   icicle: {
     id: 'icicle',
     name: '冰棒槍',
     description: '射出能穿透敵人的冰棒。',
-    element: 'ice',
   },
   candyRain: {
     id: 'candyRain',
     name: '糖霜雨',
     description: '朝附近的敵人落下糖霜。',
-    element: 'lightning',
+  },
+  cotton: {
+    id: 'cotton',
+    name: '棉花糖雲',
+    description: '身邊繞著一朵棉花糖雲，碰到的敵人會受傷。',
+  },
+  macaron: {
+    id: 'macaron',
+    name: '馬卡龍',
+    description: '馬卡龍打中敵人後會彈向附近另一個敵人。',
+  },
+  berry: {
+    id: 'berry',
+    name: '草莓籽',
+    description: '一次射出三顆草莓籽。',
+  },
+  caramel: {
+    id: 'caramel',
+    name: '焦糖圈',
+    description: '在最近的敵人腳下放出一圈焦糖。',
   },
 };
 

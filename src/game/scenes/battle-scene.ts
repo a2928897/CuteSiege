@@ -9,11 +9,10 @@ import {
   EnemyKind,
   GRID_SIZE,
   SkillId,
-  WEAPONS,
   WeaponId,
   xpToNext,
 } from '../catalog';
-import { rollDraft } from '../draft';
+import { rollDraft, rollElement } from '../draft';
 import {
   GAME_HEIGHT,
   GAME_WIDTH,
@@ -49,7 +48,7 @@ interface ShotSprite extends Phaser.Physics.Arcade.Sprite {
   trailAt: number;
   pierceLeft: number;
   hitIds: number[];
-  mode: 'shot' | 'boomerang' | 'shard';
+  mode: 'shot' | 'boomerang' | 'shard' | 'bounce';
   element: ElementId | null;
   basis: number;
   turnAt: number;
@@ -102,7 +101,10 @@ export class BattleScene extends Phaser.Scene {
   private bubbleTimer = 0;
   private honeyTimer = 0;
   private rainTimer = 0;
+  private cottonTimer = 0;
+  private caramelTimer = 0;
   private puddles: HoneyPuddle[] = [];
+  private cottonCloud?: HoneyPuddle;
   private deathFxLeft = 8;
   private fireTimers: Record<WeaponId, number> = {
     bunshot: 0,
@@ -113,8 +115,13 @@ export class BattleScene extends Phaser.Scene {
     honey: 0,
     icicle: 0,
     candyRain: 0,
+    cotton: 0,
+    macaron: 0,
+    berry: 0,
+    caramel: 0,
   };
   private weapons: Partial<Record<WeaponId, number>> = { bunshot: 1 };
+  private weaponElements: Partial<Record<WeaponId, ElementId>> = { bunshot: rollElement() };
   private skills: Partial<Record<SkillId, number>> = {};
   private activePower = 0;
   private activeCooldown = 0;
@@ -151,7 +158,7 @@ export class BattleScene extends Phaser.Scene {
     this.enableGlow(this.player, this.character.glow, 2);
 
     this.enemies = this.physics.add.group({ maxSize: MAX_ENEMIES, runChildUpdate: false });
-    this.shots = this.physics.add.group({ maxSize: 80 });
+    this.shots = this.physics.add.group({ maxSize: 120 });
     this.orbs = this.physics.add.group({ maxSize: 80 });
 
     this.physics.add.overlap(this.shots, this.enemies, (shotObj, enemyObj) => {
@@ -454,8 +461,26 @@ export class BattleScene extends Phaser.Scene {
 
     this.updateStarRing(delta);
     this.updateBubble(delta);
+    const macaron = this.weapons.macaron ?? 0;
+    if (macaron > 0 && this.fireTimers.macaron >= Math.max(480, 900 - macaron * 50)) {
+      this.fireTimers.macaron = 0;
+      this.fireAtNearest('macaron', 'macaron', 8 + macaron * 2, 320, 1, {
+        mode: 'bounce',
+        life: 1100,
+        pierceLeft: 1 + Math.floor(macaron / 2),
+      });
+    }
+
+    const berry = this.weapons.berry ?? 0;
+    if (berry > 0 && this.fireTimers.berry >= Math.max(420, 860 - berry * 50)) {
+      this.fireTimers.berry = 0;
+      this.fireAtNearest('berry', 'berry', 5 + berry * 2, 360, 3);
+    }
+
     this.updateHoney(delta);
     this.updateCandyRain(delta);
+    this.updateCotton(delta);
+    this.updateCaramel(delta);
   }
 
   private fireAtNearest(
@@ -498,7 +523,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private weaponElement(weaponId: WeaponId): ElementId {
-    return WEAPONS[weaponId].element;
+    return this.weaponElements[weaponId] ?? 'magic';
   }
 
   private updateStarRing(delta: number): void {
@@ -512,7 +537,8 @@ export class BattleScene extends Phaser.Scene {
       const star = this.physics.add.image(this.player.x, this.player.y, 'star');
       star.setCircle(10);
       star.setDepth(6);
-      this.enableGlow(star, 0xffe38a, 2);
+      this.enableGlow(star, ELEMENTS[this.weaponElement('starRing')].color, 2);
+      star.setTint(ELEMENTS[this.weaponElement('starRing')].color);
       this.stars.push(star);
     }
     this.stars.forEach((star, index) => {
@@ -539,7 +565,7 @@ export class BattleScene extends Phaser.Scene {
           }
           this.hitEnemy(enemy, (4 + level * 1.6) * this.might() * (delta / 180), {
             quiet,
-            element: 'lightning',
+            element: this.weaponElement('starRing'),
           });
         }
       });
@@ -557,7 +583,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.bubbleTimer = 0;
     const radius = 70 + level * 12;
-    const ring = this.add.circle(this.player.x, this.player.y, 12, 0xb8f3ff, 0.28).setDepth(7);
+    const ring = this.add.circle(this.player.x, this.player.y, 12, ELEMENTS[this.weaponElement('bubble')].color, 0.28).setDepth(7);
     this.tweens.add({
       targets: ring,
       radius,
@@ -571,7 +597,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
       if (enemy.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y) <= radius) {
-        this.hitEnemy(enemy, (12 + level * 4) * this.might(), { element: 'ice' });
+        this.hitEnemy(enemy, (12 + level * 4) * this.might(), { element: this.weaponElement('bubble') });
       }
     });
   }
@@ -612,7 +638,7 @@ export class BattleScene extends Phaser.Scene {
     const target = this.findNearestEnemy();
     const x = target?.x ?? this.player.x;
     const y = target?.y ?? this.player.y;
-    const view = this.add.circle(x, y, 28 + level * 3, 0xffb15a, 0.28).setDepth(4);
+    const view = this.add.circle(x, y, 28 + level * 3, ELEMENTS[this.weaponElement('honey')].color, 0.28).setDepth(4);
     this.puddles.push({
       x,
       y,
@@ -637,7 +663,7 @@ export class BattleScene extends Phaser.Scene {
       this.enemies.getChildren().forEach((child) => {
         const enemy = child as EnemySprite;
         if (enemy.active && Phaser.Math.Distance.Between(puddle.x, puddle.y, enemy.x, enemy.y) <= radius) {
-          this.hitEnemy(enemy, puddle.damage, { element: 'fire', quiet: true, applyStatus: true });
+          this.hitEnemy(enemy, puddle.damage, { element: this.weaponElement('honey'), quiet: true, applyStatus: true });
         }
       });
       return true;
@@ -662,7 +688,77 @@ export class BattleScene extends Phaser.Scene {
       .slice(0, 1 + Math.floor(level / 2));
     targets.forEach((enemy) => {
       this.sparkBurst.explode(8, enemy.x, enemy.y);
-      this.hitEnemy(enemy, (7 + level * 2) * this.might(), { element: 'lightning' });
+      this.hitEnemy(enemy, (7 + level * 2) * this.might(), { element: this.weaponElement('candyRain') });
+    });
+  }
+
+  private updateCotton(delta: number): void {
+    const level = this.weapons.cotton ?? 0;
+    if (level <= 0) {
+      this.cottonCloud?.view.destroy();
+      this.cottonCloud = undefined;
+      return;
+    }
+    const radius = 42 + level * 4;
+    if (!this.cottonCloud) {
+      this.cottonCloud = {
+        x: this.player.x,
+        y: this.player.y,
+        until: Number.POSITIVE_INFINITY,
+        nextTick: 0,
+        damage: (4 + level * 1.4) * this.might(),
+        view: this.add.circle(this.player.x, this.player.y, radius, ELEMENTS[this.weaponElement('cotton')].color, 0.22).setDepth(4),
+      };
+    }
+    this.cottonCloud.damage = (4 + level * 1.4) * this.might();
+    this.cottonCloud.view.setPosition(this.player.x, this.player.y).setRadius(radius);
+    this.cottonTimer += delta;
+    if (this.cottonTimer < 360) {
+      return;
+    }
+    this.cottonTimer = 0;
+    this.enemies.getChildren().forEach((child) => {
+      const enemy = child as EnemySprite;
+      if (enemy.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y) <= radius) {
+        this.hitEnemy(enemy, this.cottonCloud!.damage, {
+          element: this.weaponElement('cotton'),
+          quiet: true,
+          applyStatus: true,
+        });
+      }
+    });
+  }
+
+  private updateCaramel(delta: number): void {
+    const level = this.weapons.caramel ?? 0;
+    if (level <= 0) {
+      return;
+    }
+    this.caramelTimer += delta * (1 + (this.skills.haste ?? 0) * 0.1);
+    if (this.caramelTimer < Math.max(800, 1500 - level * 80)) {
+      return;
+    }
+    this.caramelTimer = 0;
+    const target = this.findNearestEnemy();
+    if (!target) {
+      return;
+    }
+    const radius = 36 + level * 5;
+    const color = ELEMENTS[this.weaponElement('caramel')].color;
+    const ring = this.add.circle(target.x, target.y, 8, color, 0.3).setDepth(7);
+    this.tweens.add({
+      targets: ring,
+      radius,
+      alpha: 0,
+      duration: 240,
+      onUpdate: () => ring.setRadius(ring.radius),
+      onComplete: () => ring.destroy(),
+    });
+    this.enemies.getChildren().forEach((child) => {
+      const enemy = child as EnemySprite;
+      if (enemy.active && Phaser.Math.Distance.Between(target.x, target.y, enemy.x, enemy.y) <= radius) {
+        this.hitEnemy(enemy, (8 + level * 2) * this.might(), { element: this.weaponElement('caramel') });
+      }
     });
   }
 
@@ -686,6 +782,15 @@ export class BattleScene extends Phaser.Scene {
       element: shot.element,
       plain: shot.mode === 'shard' || shot.element === null,
     });
+    if (shot.mode === 'bounce' && shot.pierceLeft > 0) {
+      const next = this.nearestEnemy(shot.x, shot.y, 180, new Set(shot.hitIds));
+      if (next) {
+        shot.pierceLeft -= 1;
+        const angle = Phaser.Math.Angle.Between(shot.x, shot.y, next.x, next.y);
+        this.physics.velocityFromRotation(angle, 340, shot.body!.velocity);
+        return;
+      }
+    }
     if (shot.pierceLeft > 0) {
       shot.pierceLeft -= 1;
       return;
@@ -898,6 +1003,7 @@ export class BattleScene extends Phaser.Scene {
   private rollChoices(): UpgradeChoice[] {
     return rollDraft({
       weapons: this.weapons,
+      weaponElements: this.weaponElements,
       boosts: this.skills,
       activePower: this.activePower,
       activeCooldown: this.activeCooldown,
@@ -911,9 +1017,12 @@ export class BattleScene extends Phaser.Scene {
     if (!this.choosing) {
       return;
     }
-    const [kind, id] = choiceId.split(':');
+    const [kind, id, element] = choiceId.split(':');
     if (kind === 'weapon') {
       const weaponId = id as WeaponId;
+      if (!this.weaponElements[weaponId] && element) {
+        this.weaponElements[weaponId] = element as ElementId;
+      }
       this.weapons[weaponId] = (this.weapons[weaponId] ?? 0) + 1;
     }
     if (kind === 'boost') {
