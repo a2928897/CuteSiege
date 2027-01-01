@@ -94,6 +94,18 @@
   color: var(--muted);
 }
 
+.choices button[data-kind='boost'] small {
+  color: #9dffb0;
+}
+
+.choices button[data-kind='weapon'] small {
+  color: #ffd08a;
+}
+
+.choices button[data-kind='active'] small {
+  color: #8be7ff;
+}
+
 .choices strong {
   display: block;
   margin: 4px 0;

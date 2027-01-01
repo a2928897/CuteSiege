@@ -1,0 +1,139 @@
+import { UpgradeChoice } from '../app/core/models';
+import {
+  ELEMENTS,
+  MAX_ACTIVE_UPGRADE,
+  MAX_SKILL_LEVEL,
+  MAX_WEAPON_COUNT,
+  MAX_WEAPON_LEVEL,
+  SKILL_IDS,
+  SKILLS,
+  SkillId,
+  WEAPON_IDS,
+  WEAPONS,
+  WeaponId,
+} from './catalog';
+
+export interface DraftState {
+  weapons: Partial<Record<WeaponId, number>>;
+  boosts: Partial<Record<SkillId, number>>;
+  activePower: number;
+  activeCooldown: number;
+  activeName: string;
+  powerLabel: string;
+  canReduceCooldown: boolean;
+}
+
+type Rng = () => number;
+
+export function ownedWeaponCount(weapons: Partial<Record<WeaponId, number>>): number {
+  return WEAPON_IDS.filter((id) => (weapons[id] ?? 0) > 0).length;
+}
+
+export function weaponCandidates(weapons: Partial<Record<WeaponId, number>>): UpgradeChoice[] {
+  const owned = ownedWeaponCount(weapons);
+  return WEAPON_IDS.flatMap((id) => {
+    const level = weapons[id] ?? 0;
+    if (level >= MAX_WEAPON_LEVEL) {
+      return [];
+    }
+    if (level === 0 && owned >= MAX_WEAPON_COUNT) {
+      return [];
+    }
+    const weapon = WEAPONS[id];
+    const nextLevel = level + 1;
+    return [
+      {
+        id: `weapon:${id}`,
+        kind: 'weapon' as const,
+        tag: `武器 · ${ELEMENTS[weapon.element].name} · Lv.${nextLevel}`,
+        name: weapon.name,
+        description: level === 0 ? weapon.description : `${weapon.description} 升到 ${nextLevel} 級。`,
+        nextLevel,
+      },
+    ];
+  });
+}
+
+export function boostCandidates(boosts: Partial<Record<SkillId, number>>): UpgradeChoice[] {
+  return SKILL_IDS.flatMap((id) => {
+    const level = boosts[id] ?? 0;
+    if (id !== 'heal' && level >= MAX_SKILL_LEVEL) {
+      return [];
+    }
+    const nextLevel = id === 'heal' ? 1 : level + 1;
+    return [
+      {
+        id: `boost:${id}`,
+        kind: 'boost' as const,
+        tag: id === 'heal' ? '能力' : `能力 · Lv.${nextLevel}`,
+        name: SKILLS[id].name,
+        description: id === 'heal' || level === 0 ? SKILLS[id].description : `${SKILLS[id].description} 升到 ${nextLevel} 級。`,
+        nextLevel,
+      },
+    ];
+  });
+}
+
+export function activeCandidates(state: DraftState): UpgradeChoice[] {
+  const choices: UpgradeChoice[] = [];
+  if (state.activePower < MAX_ACTIVE_UPGRADE) {
+    const nextLevel = state.activePower + 1;
+    choices.push({
+      id: 'active:power',
+      kind: 'active',
+      tag: '主動技',
+      name: state.activeName,
+      description: `${state.powerLabel} +10%。`,
+      nextLevel,
+    });
+  }
+  if (state.canReduceCooldown && state.activeCooldown < MAX_ACTIVE_UPGRADE) {
+    choices.push({
+      id: 'active:cooldown',
+      kind: 'active',
+      tag: '主動技',
+      name: state.activeName,
+      description: '冷卻 -10%。',
+      nextLevel: state.activeCooldown + 1,
+    });
+  }
+  return choices;
+}
+
+export function rollDraft(state: DraftState, rng: Rng = Math.random): UpgradeChoice[] {
+  const boosts = boostCandidates(state.boosts);
+  const weapons = weaponCandidates(state.weapons);
+  const actives = activeCandidates(state);
+  const picked: UpgradeChoice[] = [];
+
+  const take = (pool: UpgradeChoice[]) => {
+    const open = pool.filter((choice) => !picked.some((item) => item.id === choice.id));
+    if (open.length === 0) {
+      return null;
+    }
+    const choice = open[Math.floor(rng() * open.length)];
+    picked.push(choice);
+    return choice;
+  };
+
+  take(boosts) ?? take(actives) ?? take(weapons);
+  take(weapons) ?? take(actives) ?? take(boosts);
+
+  const preferWeapon = rng() < 0.5;
+  if (preferWeapon) {
+    take(weapons) ?? take(actives) ?? take(boosts);
+  } else {
+    take(actives) ?? take(weapons) ?? take(boosts);
+  }
+
+  while (picked.length < 3) {
+    if (!take(boosts) && !take(actives) && !take(weapons)) {
+      break;
+    }
+  }
+
+  if (picked.length === 0) {
+    return boostCandidates({ heal: 0 }).slice(0, 1);
+  }
+  return picked;
+}

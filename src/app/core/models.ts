@@ -49,9 +49,12 @@ export interface HudState {
   enemies: number;
 }
 
+export type UpgradeKind = 'boost' | 'weapon' | 'active';
+
 export interface UpgradeChoice {
   id: string;
-  kind: 'weapon' | 'skill';
+  kind: UpgradeKind;
+  tag: string;
   name: string;
   description: string;
   nextLevel: number;

@@ -25,8 +25,8 @@
         <h2>升級！選一個</h2>
         <div class="choices">
           @for (choice of choices(); track choice.id) {
-            <button type="button" (click)="choose(choice.id)">
-              <small>{{ choice.kind === 'weapon' ? '武器' : '技能' }} · Lv.{{ choice.nextLevel }}</small>
+            <button type="button" [attr.data-kind]="choice.kind" (click)="choose(choice.id)">
+              <small>{{ choice.tag }}</small>
               <strong>{{ choice.name }}</strong>
               <span>{{ choice.description }}</span>
             </button>

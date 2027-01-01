@@ -18,6 +18,8 @@ export interface ActiveSkillDef {
   widthBodies?: number;
   lengthBodies?: number;
   durationMs?: number;
+  powerStat: 'duration' | 'damage';
+  canReduceCooldown: boolean;
 }
 
 export interface PassiveSkillDef {
@@ -63,6 +65,8 @@ export const CHARACTERS: CharacterDef[] = [
       effect: '凍結全場敵人 2 秒。',
       cooldownMs: 30000,
       durationMs: 2000,
+      powerStat: 'duration',
+      canReduceCooldown: true,
     },
     passive: {
       id: 'cute-level',
@@ -91,6 +95,8 @@ export const CHARACTERS: CharacterDef[] = [
       damage: 42,
       widthBodies: 2,
       lengthBodies: 3,
+      powerStat: 'damage',
+      canReduceCooldown: true,
     },
     passive: {
       id: 'bubu-strongest',

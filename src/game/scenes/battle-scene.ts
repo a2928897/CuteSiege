@@ -3,16 +3,17 @@ import { CharacterDef, characterAsset, getCharacter } from '../../app/core/chara
 import { EventBus } from '../../app/core/event-bus';
 import { HudState, RunResult, UpgradeChoice } from '../../app/core/models';
 import {
+  ELEMENTS,
+  ElementId,
   ENEMIES,
   EnemyKind,
-  MAX_SKILL_LEVEL,
-  MAX_WEAPON_LEVEL,
-  SKILLS,
+  GRID_SIZE,
   SkillId,
   WEAPONS,
   WeaponId,
   xpToNext,
 } from '../catalog';
+import { rollDraft } from '../draft';
 import {
   GAME_HEIGHT,
   GAME_WIDTH,
@@ -34,12 +35,33 @@ interface EnemySprite extends Phaser.Physics.Arcade.Sprite {
   frozenUntil: number;
   flashUntil: number;
   starFxAt: number;
+  burnUntil: number;
+  burnTickAt: number;
+  burnBasis: number;
+  chillUntil: number;
+  chillBasis: number;
+  uid: number;
 }
 
 interface ShotSprite extends Phaser.Physics.Arcade.Sprite {
   damage: number;
   life: number;
   trailAt: number;
+  pierceLeft: number;
+  hitIds: number[];
+  mode: 'shot' | 'boomerang' | 'shard';
+  element: ElementId | null;
+  basis: number;
+  turnAt: number;
+}
+
+interface HoneyPuddle {
+  x: number;
+  y: number;
+  until: number;
+  nextTick: number;
+  damage: number;
+  view: Phaser.GameObjects.Arc;
 }
 
 interface XpOrb extends Phaser.Physics.Arcade.Sprite {
@@ -78,14 +100,25 @@ export class BattleScene extends Phaser.Scene {
   private spawnTimer = 0;
   private eliteTimer = 0;
   private bubbleTimer = 0;
+  private honeyTimer = 0;
+  private rainTimer = 0;
+  private puddles: HoneyPuddle[] = [];
+  private deathFxLeft = 8;
   private fireTimers: Record<WeaponId, number> = {
     bunshot: 0,
     needle: 0,
     starRing: 0,
     bubble: 0,
+    boomerang: 0,
+    honey: 0,
+    icicle: 0,
+    candyRain: 0,
   };
   private weapons: Partial<Record<WeaponId, number>> = { bunshot: 1 };
   private skills: Partial<Record<SkillId, number>> = {};
+  private activePower = 0;
+  private activeCooldown = 0;
+  private nextEnemyUid = 1;
   private ended = false;
   private choosing = false;
   private hudAt = 0;
@@ -121,8 +154,8 @@ export class BattleScene extends Phaser.Scene {
     this.shots = this.physics.add.group({ maxSize: 80 });
     this.orbs = this.physics.add.group({ maxSize: 80 });
 
-    this.physics.add.overlap(this.shots, this.enemies, (shot, enemy) => {
-      this.hitEnemy(enemy as EnemySprite, (shot as ShotSprite).damage, shot as ShotSprite);
+    this.physics.add.overlap(this.shots, this.enemies, (shotObj, enemyObj) => {
+      this.hitWithShot(shotObj as ShotSprite, enemyObj as EnemySprite);
     });
     this.physics.add.overlap(this.player, this.enemies, (_player, enemy) => {
       this.hurtPlayer(enemy as EnemySprite);
@@ -192,8 +225,11 @@ export class BattleScene extends Phaser.Scene {
     this.hurtLock = Math.max(0, this.hurtLock - delta);
     this.movePlayer();
     this.updateSkillUi();
+    this.deathFxLeft = 8;
     this.updateEnemies(delta);
+    this.updateBurns();
     this.updateWeapons(delta);
+    this.updatePuddles();
     this.updateShots(delta);
     this.updateOrbs();
     this.spawnWave(delta);
@@ -333,6 +369,13 @@ export class BattleScene extends Phaser.Scene {
     enemy.frozenUntil = 0;
     enemy.flashUntil = 0;
     enemy.starFxAt = 0;
+    enemy.burnUntil = 0;
+    enemy.burnTickAt = 0;
+    enemy.burnBasis = 0;
+    enemy.chillUntil = 0;
+    enemy.chillBasis = 0;
+    enemy.uid = this.nextEnemyUid;
+    this.nextEnemyUid += 1;
     enemy.setCircle(def.radius, enemy.width / 2 - def.radius, enemy.height / 2 - def.radius);
     enemy.setDepth(3);
     enemy.clearTint();
@@ -363,7 +406,8 @@ export class BattleScene extends Phaser.Scene {
         tx += Math.cos(enemy.wobble) * 70;
         ty += Math.sin(enemy.wobble * 1.4) * 50;
       }
-      this.physics.moveTo(enemy, tx, ty, enemy.moveSpeed);
+      const chilled = this.elapsed < enemy.chillUntil;
+      this.physics.moveTo(enemy, tx, ty, enemy.moveSpeed * (chilled ? 0.7 : 1));
       if (enemy.kind === 'spike' && Math.sin(enemy.wobble) > 0.92) {
         enemy.setVelocity(enemy.body!.velocity.x * 1.8, enemy.body!.velocity.y * 1.8);
       }
@@ -379,20 +423,49 @@ export class BattleScene extends Phaser.Scene {
     const bun = this.weapons.bunshot ?? 0;
     if (bun > 0 && this.fireTimers.bunshot >= Math.max(280, 620 - bun * 50)) {
       this.fireTimers.bunshot = 0;
-      this.fireAtNearest('shot', 10 + bun * 3, 340, bun >= 3 ? 2 : 1);
+      this.fireAtNearest('shot', 'bunshot', 10 + bun * 3, 340, bun >= 3 ? 2 : 1);
     }
 
     const needle = this.weapons.needle ?? 0;
     if (needle > 0 && this.fireTimers.needle >= Math.max(140, 320 - needle * 24)) {
       this.fireTimers.needle = 0;
-      this.fireAtNearest('needle', 6 + needle * 2, 460, 1);
+      this.fireAtNearest('needle', 'needle', 6 + needle * 2, 460, 1);
+    }
+
+    const boomerang = this.weapons.boomerang ?? 0;
+    if (boomerang > 0 && this.fireTimers.boomerang >= Math.max(520, 980 - boomerang * 60)) {
+      this.fireTimers.boomerang = 0;
+      this.fireAtNearest('boomerang', 'boomerang', 9 + boomerang * 3, 280, 1, {
+        mode: 'boomerang',
+        life: 1200,
+        pierceLeft: 8,
+      });
+    }
+
+    const icicle = this.weapons.icicle ?? 0;
+    if (icicle > 0 && this.fireTimers.icicle >= Math.max(360, 760 - icicle * 50)) {
+      this.fireTimers.icicle = 0;
+      this.fireAtNearest('icicle', 'icicle', 8 + icicle * 2, 380, 1, {
+        mode: 'shot',
+        life: 1000,
+        pierceLeft: 1 + Math.floor(icicle / 2),
+      });
     }
 
     this.updateStarRing(delta);
     this.updateBubble(delta);
+    this.updateHoney(delta);
+    this.updateCandyRain(delta);
   }
 
-  private fireAtNearest(texture: string, damage: number, speed: number, count: number): void {
+  private fireAtNearest(
+    texture: string,
+    weaponId: WeaponId,
+    damage: number,
+    speed: number,
+    count: number,
+    options?: { mode?: ShotSprite['mode']; life?: number; pierceLeft?: number },
+  ): void {
     const target = this.findNearestEnemy();
     if (!target) {
       return;
@@ -404,16 +477,28 @@ export class BattleScene extends Phaser.Scene {
       }
       const spread = (i - (count - 1) / 2) * 0.12;
       const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, target.x, target.y) + spread;
+      const basis = damage * this.might();
       shot.enableBody(true, this.player.x, this.player.y, true, true);
       shot.setTexture(texture);
-      shot.damage = damage * this.might();
-      shot.life = 900;
+      shot.basis = basis;
+      shot.element = this.weaponElement(weaponId);
+      shot.damage = basis;
+      shot.life = options?.life ?? 900;
       shot.trailAt = 0;
+      shot.pierceLeft = options?.pierceLeft ?? 0;
+      shot.hitIds = [];
+      shot.mode = options?.mode ?? 'shot';
+      shot.turnAt = this.elapsed + 480;
       shot.setDepth(6);
+      shot.setTint(ELEMENTS[shot.element].color);
       shot.setCircle(8, shot.width / 2 - 8, shot.height / 2 - 8);
       this.physics.velocityFromRotation(angle, speed, shot.body!.velocity);
       this.sparkBurst.explode(6, this.player.x, this.player.y);
     }
+  }
+
+  private weaponElement(weaponId: WeaponId): ElementId {
+    return WEAPONS[weaponId].element;
   }
 
   private updateStarRing(delta: number): void {
@@ -452,7 +537,10 @@ export class BattleScene extends Phaser.Scene {
           if (!quiet) {
             enemy.starFxAt = this.elapsed + 180;
           }
-          this.hitEnemy(enemy, (4 + level * 1.6) * this.might() * (delta / 180), undefined, quiet);
+          this.hitEnemy(enemy, (4 + level * 1.6) * this.might() * (delta / 180), {
+            quiet,
+            element: 'lightning',
+          });
         }
       });
     });
@@ -483,7 +571,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
       if (enemy.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y) <= radius) {
-        this.hitEnemy(enemy, (12 + level * 4) * this.might());
+        this.hitEnemy(enemy, (12 + level * 4) * this.might(), { element: 'ice' });
       }
     });
   }
@@ -499,10 +587,110 @@ export class BattleScene extends Phaser.Scene {
         shot.trailAt = this.elapsed;
         this.trail.emitParticleAt(shot.x, shot.y, 1);
       }
+      if (shot.mode === 'boomerang' && this.elapsed >= shot.turnAt) {
+        const angle = Phaser.Math.Angle.Between(shot.x, shot.y, this.player.x, this.player.y);
+        this.physics.velocityFromRotation(angle, 300, shot.body!.velocity);
+        shot.turnAt = Number.POSITIVE_INFINITY;
+        shot.hitIds = [];
+      }
       if (shot.life <= 0) {
         shot.disableBody(true, true);
       }
     });
+  }
+
+  private updateHoney(delta: number): void {
+    const level = this.weapons.honey ?? 0;
+    if (level <= 0) {
+      return;
+    }
+    this.honeyTimer += delta * (1 + (this.skills.haste ?? 0) * 0.1);
+    if (this.honeyTimer < Math.max(900, 1600 - level * 80)) {
+      return;
+    }
+    this.honeyTimer = 0;
+    const target = this.findNearestEnemy();
+    const x = target?.x ?? this.player.x;
+    const y = target?.y ?? this.player.y;
+    const view = this.add.circle(x, y, 28 + level * 3, 0xffb15a, 0.28).setDepth(4);
+    this.puddles.push({
+      x,
+      y,
+      until: this.elapsed + 2600,
+      nextTick: this.elapsed,
+      damage: (5 + level * 1.5) * this.might(),
+      view,
+    });
+  }
+
+  private updatePuddles(): void {
+    this.puddles = this.puddles.filter((puddle) => {
+      if (this.elapsed >= puddle.until) {
+        puddle.view.destroy();
+        return false;
+      }
+      if (this.elapsed < puddle.nextTick) {
+        return true;
+      }
+      puddle.nextTick = this.elapsed + 420;
+      const radius = puddle.view.radius;
+      this.enemies.getChildren().forEach((child) => {
+        const enemy = child as EnemySprite;
+        if (enemy.active && Phaser.Math.Distance.Between(puddle.x, puddle.y, enemy.x, enemy.y) <= radius) {
+          this.hitEnemy(enemy, puddle.damage, { element: 'fire', quiet: true, applyStatus: true });
+        }
+      });
+      return true;
+    });
+  }
+
+  private updateCandyRain(delta: number): void {
+    const level = this.weapons.candyRain ?? 0;
+    if (level <= 0) {
+      return;
+    }
+    this.rainTimer += delta * (1 + (this.skills.haste ?? 0) * 0.1);
+    if (this.rainTimer < Math.max(700, 1400 - level * 80)) {
+      return;
+    }
+    this.rainTimer = 0;
+    const targets = this.enemies
+      .getChildren()
+      .map((child) => child as EnemySprite)
+      .filter((enemy) => enemy.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y) < 280)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 1 + Math.floor(level / 2));
+    targets.forEach((enemy) => {
+      this.sparkBurst.explode(8, enemy.x, enemy.y);
+      this.hitEnemy(enemy, (7 + level * 2) * this.might(), { element: 'lightning' });
+    });
+  }
+
+  private updateBurns(): void {
+    this.enemies.getChildren().forEach((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active || this.elapsed >= enemy.burnUntil || this.elapsed < enemy.burnTickAt) {
+        return;
+      }
+      enemy.burnTickAt = this.elapsed + 1000;
+      this.hitEnemy(enemy, enemy.burnBasis * 0.05, { plain: true, quiet: true });
+    });
+  }
+
+  private hitWithShot(shot: ShotSprite, enemy: EnemySprite): void {
+    if (!shot.active || !enemy.active || shot.hitIds.includes(enemy.uid)) {
+      return;
+    }
+    shot.hitIds.push(enemy.uid);
+    this.hitEnemy(enemy, shot.damage, {
+      element: shot.element,
+      plain: shot.mode === 'shard' || shot.element === null,
+    });
+    if (shot.pierceLeft > 0) {
+      shot.pierceLeft -= 1;
+      return;
+    }
+    shot.disableBody(true, true);
   }
 
   private updateOrbs(): void {
@@ -519,31 +707,147 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  private hitEnemy(enemy: EnemySprite, damage: number, shot?: ShotSprite, quiet = false): void {
+  private hitEnemy(
+    enemy: EnemySprite,
+    damage: number,
+    options: { quiet?: boolean; element?: ElementId | null; plain?: boolean; chain?: boolean; applyStatus?: boolean } = {},
+  ): void {
     if (!enemy.active) {
       return;
     }
-    enemy.hp -= damage;
-    if (!quiet) {
+    const element = options.plain ? null : (options.element ?? null);
+    const dealt = element ? damage * ELEMENTS[element].hitMultiplier : damage;
+    const applyStatus = options.applyStatus ?? !options.quiet;
+    enemy.hp -= dealt;
+    if (element === 'fire' && applyStatus) {
+      enemy.burnUntil = this.elapsed + 5000;
+      enemy.burnTickAt = Math.max(enemy.burnTickAt, this.elapsed + 1000);
+      enemy.burnBasis = damage;
+    }
+    if (element === 'ice' && applyStatus) {
+      enemy.chillUntil = this.elapsed + 8000;
+      enemy.chillBasis = damage;
+    }
+    if (!options.quiet) {
       enemy.flashUntil = this.elapsed + 60;
       enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       this.sparkBurst.explode(5, enemy.x, enemy.y);
-      this.floatText(enemy.x, enemy.y - 16, `${Math.max(1, Math.round(damage))}`, '#fff4c2');
+      this.floatText(enemy.x, enemy.y - 16, `${Math.max(1, Math.round(dealt))}`, '#fff4c2');
       this.gainXp(1);
     }
-    shot?.disableBody(true, true);
+    if (element === 'lightning' && !options.chain && !options.quiet) {
+      this.chainLightning(enemy, damage);
+    }
     if (enemy.hp <= 0) {
       this.killEnemy(enemy);
     }
   }
 
+  private chainLightning(source: EnemySprite, basis: number): void {
+    const hit = new Set<number>([source.uid]);
+    let from = source;
+    [0.6, 0.45].forEach((ratio) => {
+      const next = this.nearestEnemy(from.x, from.y, GRID_SIZE * 3, hit);
+      if (!next) {
+        return;
+      }
+      hit.add(next.uid);
+      this.sparkBurst.explode(6, next.x, next.y);
+      this.hitEnemy(next, basis * ratio, { element: null, plain: true, chain: true });
+      from = next;
+    });
+  }
+
+  private nearestEnemy(x: number, y: number, range: number, ignore: Set<number>): EnemySprite | null {
+    let best: EnemySprite | null = null;
+    let bestDist = range;
+    this.enemies.getChildren().forEach((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active || ignore.has(enemy.uid)) {
+        return;
+      }
+      const dist = Phaser.Math.Distance.Between(x, y, enemy.x, enemy.y);
+      if (dist <= bestDist) {
+        best = enemy;
+        bestDist = dist;
+      }
+    });
+    return best;
+  }
+
   private killEnemy(enemy: EnemySprite): void {
+    const x = enemy.x;
+    const y = enemy.y;
+    const burning = this.elapsed < enemy.burnUntil;
+    const chilled = this.elapsed < enemy.chillUntil;
+    const burnBasis = enemy.burnBasis;
+    const chillBasis = enemy.chillBasis;
     this.kills += 1;
-    this.deathBurst.explode(enemy.kind === 'elite' ? 28 : 14, enemy.x, enemy.y);
-    this.dropOrb(enemy.x, enemy.y, ENEMIES[enemy.kind].xp);
+    this.deathBurst.explode(enemy.kind === 'elite' ? 28 : 14, x, y);
+    this.dropOrb(x, y, ENEMIES[enemy.kind].xp);
     enemy.disableBody(true, true);
     if (enemy.kind === 'elite') {
       this.cameras.main.shake(140, 0.006);
+    }
+    if (this.deathFxLeft <= 0) {
+      return;
+    }
+    if (burning) {
+      this.deathFxLeft -= 1;
+      this.explodeBurn(x, y, burnBasis);
+    }
+    if (chilled) {
+      this.deathFxLeft -= 1;
+      this.fireIceShards(x, y, chillBasis);
+    }
+  }
+
+  private explodeBurn(x: number, y: number, basis: number): void {
+    const blast = this.add.circle(x, y, 10, 0xff7a4d, 0.35).setDepth(7);
+    this.tweens.add({
+      targets: blast,
+      radius: GRID_SIZE,
+      alpha: 0,
+      duration: 220,
+      onUpdate: () => blast.setRadius(blast.radius),
+      onComplete: () => blast.destroy(),
+    });
+    this.enemies.getChildren().forEach((child) => {
+      const enemy = child as EnemySprite;
+      if (enemy.active && Phaser.Math.Distance.Between(x, y, enemy.x, enemy.y) <= GRID_SIZE) {
+        this.hitEnemy(enemy, basis * 0.3, { plain: true });
+      }
+    });
+  }
+
+  private fireIceShards(x: number, y: number, basis: number): void {
+    const ignore = new Set<number>();
+    for (let i = 0; i < 3; i += 1) {
+      const target = this.nearestEnemy(x, y, GRID_SIZE * 4, ignore);
+      if (!target) {
+        return;
+      }
+      ignore.add(target.uid);
+      const shot = this.shots.get(x, y, 'shard') as ShotSprite | null;
+      if (!shot) {
+        return;
+      }
+      const angle = Phaser.Math.Angle.Between(x, y, target.x, target.y);
+      shot.enableBody(true, x, y, true, true);
+      shot.setTexture('shard');
+      shot.damage = basis * 0.4;
+      shot.basis = basis;
+      shot.element = null;
+      shot.life = 700;
+      shot.trailAt = 0;
+      shot.pierceLeft = 0;
+      shot.hitIds = [];
+      shot.mode = 'shard';
+      shot.turnAt = Number.POSITIVE_INFINITY;
+      shot.setDepth(6);
+      shot.clearTint();
+      shot.setCircle(6, shot.width / 2 - 6, shot.height / 2 - 6);
+      this.physics.velocityFromRotation(angle, 340, shot.body!.velocity);
     }
   }
 
@@ -592,33 +896,15 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private rollChoices(): UpgradeChoice[] {
-    const pool: UpgradeChoice[] = [];
-    (Object.keys(WEAPONS) as WeaponId[]).forEach((id) => {
-      const level = this.weapons[id] ?? 0;
-      if (level < MAX_WEAPON_LEVEL) {
-        pool.push({
-          id: `weapon:${id}`,
-          kind: 'weapon',
-          name: WEAPONS[id].name,
-          description: level === 0 ? WEAPONS[id].description : `${WEAPONS[id].description} 升到 ${level + 1} 級。`,
-          nextLevel: level + 1,
-        });
-      }
+    return rollDraft({
+      weapons: this.weapons,
+      boosts: this.skills,
+      activePower: this.activePower,
+      activeCooldown: this.activeCooldown,
+      activeName: this.character.active.name,
+      powerLabel: this.character.active.powerStat === 'duration' ? '凍結時長' : '技能傷害',
+      canReduceCooldown: this.character.active.canReduceCooldown,
     });
-    (Object.keys(SKILLS) as SkillId[]).forEach((id) => {
-      const level = this.skills[id] ?? 0;
-      if (level < MAX_SKILL_LEVEL) {
-        pool.push({
-          id: `skill:${id}`,
-          kind: 'skill',
-          name: SKILLS[id].name,
-          description: `${SKILLS[id].description} 升到 ${level + 1} 級。`,
-          nextLevel: level + 1,
-        });
-      }
-    });
-    Phaser.Utils.Array.Shuffle(pool);
-    return pool.slice(0, 3);
   }
 
   private applyChoice(choiceId: string): void {
@@ -630,13 +916,23 @@ export class BattleScene extends Phaser.Scene {
       const weaponId = id as WeaponId;
       this.weapons[weaponId] = (this.weapons[weaponId] ?? 0) + 1;
     }
-    if (kind === 'skill') {
+    if (kind === 'boost') {
       const skillId = id as SkillId;
-      this.skills[skillId] = (this.skills[skillId] ?? 0) + 1;
-      if (skillId === 'vitality') {
-        this.maxHp += 12;
-        this.hp = Math.min(this.maxHp, this.hp + 18);
+      if (skillId === 'heal') {
+        this.hp = Math.min(this.maxHp, this.hp + 22);
+      } else {
+        this.skills[skillId] = (this.skills[skillId] ?? 0) + 1;
+        if (skillId === 'vitality') {
+          this.maxHp += 12;
+          this.hp = Math.min(this.maxHp, this.hp + 18);
+        }
       }
+    }
+    if (kind === 'active' && id === 'power') {
+      this.activePower += 1;
+    }
+    if (kind === 'active' && id === 'cooldown') {
+      this.activeCooldown += 1;
     }
     this.choosing = false;
     this.physics.resume();
@@ -648,7 +944,7 @@ export class BattleScene extends Phaser.Scene {
     if (!enemy.active || this.hurtLock > 0 || this.choosing || this.elapsed < enemy.frozenUntil) {
       return;
     }
-    const raw = Math.max(1, enemy.touchDamage - this.character.stats.defense);
+    const raw = Math.max(1, enemy.touchDamage - this.character.stats.defense - (this.skills.guard ?? 0));
     const damage = Math.max(1, Math.round(raw * this.character.passive.damageTakenMultiplier));
     this.hp -= damage;
     this.hurtLock = 700;
@@ -680,6 +976,23 @@ export class BattleScene extends Phaser.Scene {
 
   private might(): number {
     return (this.character.stats.attack / 10) * (1 + (this.skills.might ?? 0) * 0.12);
+  }
+
+  private activePowerScale(): number {
+    return 1 + this.activePower * 0.1;
+  }
+
+  private activeDurationMs(): number {
+    return (this.character.active.durationMs ?? 2000) * this.activePowerScale();
+  }
+
+  private activeDamage(): number {
+    return (this.character.active.damage ?? 42) * this.activePowerScale();
+  }
+
+  private activeCooldownMs(): number {
+    const base = this.character.active.cooldownMs;
+    return Math.max(base * 0.4, base * (1 - this.activeCooldown * 0.1));
   }
 
   private floatText(x: number, y: number, text: string, color: string): void {
@@ -771,10 +1084,10 @@ export class BattleScene extends Phaser.Scene {
     if (this.ended || this.choosing || this.elapsed < this.skillReadyAt) {
       return;
     }
-    this.skillReadyAt = this.elapsed + this.character.active.cooldownMs;
+    this.skillReadyAt = this.elapsed + this.activeCooldownMs();
     this.showSkillBanner(this.character.active.name);
     if (this.character.active.kind === 'freezeAll') {
-      this.freezeAllEnemies(this.character.active.durationMs ?? 2000);
+      this.freezeAllEnemies(this.activeDurationMs());
       return;
     }
     if (this.character.active.kind === 'frontShockwave') {
@@ -829,7 +1142,7 @@ export class BattleScene extends Phaser.Scene {
     const skill = this.character.active;
     const length = bodiesToPixels(skill.lengthBodies ?? 3, this.body.length);
     const halfWidth = bodiesToPixels(skill.widthBodies ?? 2, this.body.width) / 2;
-    const damage = (skill.damage ?? 42) * this.might();
+    const damage = this.activeDamage() * this.might();
     const dir = this.facing.clone();
     if (dir.lengthSq() < 0.01) {
       dir.set(0, 1);
