@@ -32,26 +32,32 @@ export function createGameTextures(scene: Phaser.Scene): void {
   finishTexture(xp, 'xp', 20, 20);
 
   const shot = beginTexture(scene);
-  glowDot(shot, 14, 14, 12, 0xffffff, 0.22);
-  glowDot(shot, 14, 15, 9, 0xfff4fb, 1);
-  glowDot(shot, 11, 11, 3, 0xffffff, 0.85);
-  finishTexture(shot, 'shot', 28, 28);
+  glowDot(shot, 20, 20, 18, 0xffffff, 0.2);
+  glowDot(shot, 20, 21, 13, 0xfff4fb, 1);
+  shot.lineStyle(2, 0xffffff, 0.85);
+  shot.strokeCircle(20, 21, 13);
+  glowDot(shot, 15, 15, 4, 0xffffff, 0.95);
+  finishTexture(shot, 'shot', 40, 40);
 
   const needle = beginTexture(scene);
-  needle.fillStyle(0xffffff, 0.22);
-  needle.fillEllipse(16, 16, 30, 12);
+  needle.fillStyle(0xffffff, 0.18);
+  needle.fillEllipse(24, 16, 46, 16);
   needle.fillStyle(0xfff8e4, 1);
-  needle.fillTriangle(2, 16, 24, 10, 24, 22);
+  needle.fillTriangle(2, 16, 34, 8, 34, 24);
   needle.fillStyle(0xffffff, 1);
-  needle.fillTriangle(22, 11, 30, 16, 22, 21);
-  finishTexture(needle, 'needle', 32, 32);
+  needle.fillTriangle(32, 9, 46, 16, 32, 23);
+  needle.lineStyle(2, 0xffffff, 0.7);
+  needle.strokeTriangle(2, 16, 34, 8, 34, 24);
+  finishTexture(needle, 'needle', 48, 32);
 
   const star = beginTexture(scene);
-  glowDot(star, 14, 14, 12, 0xffffff, 0.2);
+  glowDot(star, 20, 20, 18, 0xffffff, 0.22);
   star.fillStyle(0xfff4c8, 1);
-  star.fillPoints(starPoints(14, 14, 11, 5), true);
-  glowDot(star, 14, 14, 3.2, 0xffffff, 0.9);
-  finishTexture(star, 'star', 28, 28);
+  star.fillPoints(starPoints(20, 20, 16, 7), true);
+  star.lineStyle(2, 0xffffff, 0.8);
+  star.strokePoints(starPoints(20, 20, 16, 7), true);
+  glowDot(star, 20, 20, 4, 0xffffff, 0.95);
+  finishTexture(star, 'star', 40, 40);
 
   const bubble = beginTexture(scene);
   bubble.lineStyle(3, 0xffffff, 0.9);
@@ -62,13 +68,15 @@ export function createGameTextures(scene: Phaser.Scene): void {
   finishTexture(bubble, 'bubble', 36, 36);
 
   const boomerang = beginTexture(scene);
-  boomerang.fillStyle(0xffffff, 0.2);
-  boomerang.fillCircle(15, 15, 13);
+  boomerang.fillStyle(0xffffff, 0.18);
+  boomerang.fillCircle(20, 20, 18);
   boomerang.fillStyle(0xfff1dc, 1);
-  boomerang.fillEllipse(15, 15, 24, 10);
-  boomerang.fillStyle(0xffffff, 0.9);
-  boomerang.fillEllipse(12, 13, 8, 4);
-  finishTexture(boomerang, 'boomerang', 30, 30);
+  boomerang.fillEllipse(20, 20, 34, 14);
+  boomerang.lineStyle(2, 0xffffff, 0.85);
+  boomerang.strokeEllipse(20, 20, 34, 14);
+  boomerang.fillStyle(0xffffff, 0.95);
+  boomerang.fillEllipse(15, 16, 12, 5);
+  finishTexture(boomerang, 'boomerang', 40, 40);
 
   const honey = beginTexture(scene);
   honey.fillStyle(0xffffff, 0.2);
@@ -79,19 +87,23 @@ export function createGameTextures(scene: Phaser.Scene): void {
   finishTexture(honey, 'honey', 28, 28);
 
   const icicle = beginTexture(scene);
-  icicle.fillStyle(0xffffff, 0.2);
-  icicle.fillEllipse(17, 17, 30, 14);
+  icicle.fillStyle(0xffffff, 0.18);
+  icicle.fillEllipse(24, 18, 46, 18);
   icicle.fillStyle(0xe8fbff, 1);
-  icicle.fillTriangle(3, 17, 22, 10, 22, 24);
+  icicle.fillTriangle(2, 18, 32, 8, 32, 28);
   icicle.fillStyle(0xffffff, 0.95);
-  icicle.fillTriangle(20, 11, 32, 17, 20, 23);
-  finishTexture(icicle, 'icicle', 34, 34);
+  icicle.fillTriangle(30, 9, 46, 18, 30, 27);
+  icicle.lineStyle(2, 0xffffff, 0.75);
+  icicle.strokeTriangle(2, 18, 32, 8, 32, 28);
+  finishTexture(icicle, 'icicle', 48, 36);
 
   const candy = beginTexture(scene);
-  glowDot(candy, 11, 11, 10, 0xffffff, 0.22);
-  glowDot(candy, 11, 12, 7, 0xfff6c8, 1);
-  glowDot(candy, 9, 9, 2.4, 0xffffff, 0.85);
-  finishTexture(candy, 'candy', 22, 22);
+  glowDot(candy, 16, 16, 14, 0xffffff, 0.22);
+  glowDot(candy, 16, 17, 10, 0xfff6c8, 1);
+  candy.lineStyle(2, 0xffffff, 0.8);
+  candy.strokeCircle(16, 17, 10);
+  glowDot(candy, 12, 12, 3, 0xffffff, 0.9);
+  finishTexture(candy, 'candy', 32, 32);
 
   const shard = beginTexture(scene);
   shard.fillStyle(0xe8fbff, 1);
@@ -108,20 +120,25 @@ export function createGameTextures(scene: Phaser.Scene): void {
   finishTexture(cotton, 'cotton', 36, 36);
 
   const macaron = beginTexture(scene);
-  macaron.fillStyle(0xffffff, 0.2);
-  macaron.fillCircle(13, 13, 12);
+  macaron.fillStyle(0xffffff, 0.18);
+  macaron.fillCircle(18, 18, 16);
   macaron.fillStyle(0xfff0f6, 1);
-  macaron.fillEllipse(13, 9, 18, 10);
-  macaron.fillEllipse(13, 17, 18, 10);
+  macaron.fillEllipse(18, 12, 28, 14);
+  macaron.fillEllipse(18, 24, 28, 14);
   macaron.fillStyle(0xffd6ea, 1);
-  macaron.fillRect(5, 11, 16, 4);
-  finishTexture(macaron, 'macaron', 26, 26);
+  macaron.fillRect(5, 15, 26, 6);
+  macaron.lineStyle(2, 0xffffff, 0.7);
+  macaron.strokeEllipse(18, 12, 28, 14);
+  macaron.strokeEllipse(18, 24, 28, 14);
+  finishTexture(macaron, 'macaron', 36, 36);
 
   const berry = beginTexture(scene);
-  glowDot(berry, 8, 8, 7, 0xffffff, 0.22);
-  glowDot(berry, 8, 8, 5, 0xffe4ea, 1);
-  glowDot(berry, 6, 6, 1.6, 0xffffff, 0.85);
-  finishTexture(berry, 'berry', 16, 16);
+  glowDot(berry, 12, 12, 11, 0xffffff, 0.22);
+  glowDot(berry, 12, 12, 7, 0xffe4ea, 1);
+  berry.lineStyle(2, 0xffffff, 0.75);
+  berry.strokeCircle(12, 12, 7);
+  glowDot(berry, 9, 9, 2.2, 0xffffff, 0.9);
+  finishTexture(berry, 'berry', 24, 24);
 
   const caramel = beginTexture(scene);
   caramel.lineStyle(4, 0xfff0d2, 1);
@@ -144,6 +161,28 @@ export function createGameTextures(scene: Phaser.Scene): void {
   heart.fillCircle(13, 8, 4);
   heart.fillTriangle(3.4, 9, 16.6, 9, 10, 17);
   finishTexture(heart, 'heart', 20, 20);
+
+  const flash = beginTexture(scene);
+  flash.fillStyle(0xffffff, 0.95);
+  flash.fillPoints(starPoints(24, 24, 22, 7), true);
+  glowDot(flash, 24, 24, 8, 0xffffff, 1);
+  finishTexture(flash, 'flash', 48, 48);
+
+  const slash = beginTexture(scene);
+  slash.fillStyle(0xffffff, 0.2);
+  slash.fillEllipse(28, 10, 54, 16);
+  slash.fillStyle(0xffffff, 0.95);
+  slash.fillEllipse(28, 10, 46, 6);
+  finishTexture(slash, 'slash', 56, 20);
+
+  const flame = beginTexture(scene);
+  flame.fillStyle(0xffffff, 0.25);
+  flame.fillEllipse(12, 18, 20, 28);
+  flame.fillStyle(0xfff1c2, 1);
+  flame.fillTriangle(12, 2, 20, 22, 4, 22);
+  flame.fillStyle(0xffffff, 0.9);
+  flame.fillTriangle(12, 8, 16, 22, 8, 22);
+  finishTexture(flame, 'flame', 24, 32);
 
   drawEnemy(scene, 'jelly', 40, 0xff9ad5, false);
   drawEnemy(scene, 'spike', 34, 0xffd36b, true);

@@ -74,6 +74,7 @@ export class BattleScene extends Phaser.Scene {
   private shots!: Phaser.Physics.Arcade.Group;
   private orbs!: Phaser.Physics.Arcade.Group;
   private stars: Phaser.Physics.Arcade.Image[] = [];
+  private starOrbit?: Phaser.GameObjects.Arc;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private sparkBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -197,13 +198,13 @@ export class BattleScene extends Phaser.Scene {
     });
     this.trail = this.add.particles(0, 0, 'spark', {
       emitting: false,
-      lifespan: 180,
-      speed: 8,
-      scale: { start: 0.45, end: 0 },
-      alpha: { start: 0.7, end: 0 },
+      lifespan: 260,
+      speed: { min: 4, max: 18 },
+      scale: { start: 1.15, end: 0 },
+      alpha: { start: 0.9, end: 0 },
       blendMode: 'ADD',
-      maxParticles: 220,
-      maxAliveParticles: 220,
+      maxParticles: 280,
+      maxAliveParticles: 280,
     });
     this.sparkBurst.setDepth(8);
     this.deathBurst.setDepth(8);
@@ -547,11 +548,12 @@ export class BattleScene extends Phaser.Scene {
       shot.turnAt = this.elapsed + 480;
       shot.setDepth(6);
       shot.setTint(ELEMENTS[shot.element].color);
-      shot.setScale(shot.mode === 'boomerang' ? 1.15 : 1);
+      shot.setBlendMode(Phaser.BlendModes.ADD);
       shot.setCircle(8, shot.width / 2 - 8, shot.height / 2 - 8);
+      shot.setScale(this.shotScale(texture, shot.mode));
       this.physics.velocityFromRotation(angle, speed, shot.body!.velocity);
       shot.rotation = shot.mode === 'boomerang' ? 0 : angle;
-      this.playMuzzle(shot.element);
+      this.playMuzzle(shot.element, angle);
     }
   }
 
@@ -563,6 +565,7 @@ export class BattleScene extends Phaser.Scene {
     const level = this.weapons.starRing ?? 0;
     if (level <= 0) {
       this.stars.forEach((star) => star.disableBody(true, true));
+      this.starOrbit?.setVisible(false);
       return;
     }
     const count = 1 + level;
@@ -570,10 +573,18 @@ export class BattleScene extends Phaser.Scene {
       const star = this.physics.add.image(this.player.x, this.player.y, 'star');
       star.setCircle(10);
       star.setDepth(6);
-      this.enableGlow(star, ELEMENTS[this.weaponElement('starRing')].color, 2);
+      star.setScale(1.2);
+      star.setBlendMode(Phaser.BlendModes.ADD);
+      this.enableGlow(star, ELEMENTS[this.weaponElement('starRing')].color, 3);
       star.setTint(ELEMENTS[this.weaponElement('starRing')].color);
       this.stars.push(star);
     }
+    const radius = 54 + level * 6;
+    const orbitColor = ELEMENTS[this.weaponElement('starRing')].color;
+    if (!this.starOrbit) {
+      this.starOrbit = this.add.circle(this.player.x, this.player.y, radius, orbitColor, 0.04).setStrokeStyle(3, orbitColor, 0.55).setDepth(5);
+    }
+    this.starOrbit.setVisible(true).setPosition(this.player.x, this.player.y).setRadius(radius).setStrokeStyle(3, orbitColor, 0.45 + Math.sin(this.elapsed / 180) * 0.2);
     this.stars.forEach((star, index) => {
       if (index >= count) {
         star.disableBody(true, true);
@@ -581,9 +592,12 @@ export class BattleScene extends Phaser.Scene {
       }
       star.enableBody(true, star.x, star.y, true, true);
       const angle = this.elapsed / 280 + (Math.PI * 2 * index) / count;
-      const radius = 54 + level * 6;
       star.setPosition(this.player.x + Math.cos(angle) * radius, this.player.y + Math.sin(angle) * radius);
-      star.rotation += delta / 180;
+      star.rotation += delta / 140;
+      if (Math.floor(this.elapsed / 80) !== Math.floor((this.elapsed - delta) / 80)) {
+        this.trail.setParticleTint(orbitColor);
+        this.trail.emitParticleAt(star.x, star.y, 1);
+      }
     });
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
@@ -617,9 +631,11 @@ export class BattleScene extends Phaser.Scene {
     this.bubbleTimer = 0;
     const radius = 70 + level * 12;
     const color = ELEMENTS[this.weaponElement('bubble')].color;
-    this.pulseRing(this.player.x, this.player.y, color, radius, 340);
-    this.pulseRing(this.player.x, this.player.y, 0xffffff, radius * 0.62, 260);
-    this.burstAt(this.player.x, this.player.y, color, 14);
+    this.pulseRing(this.player.x, this.player.y, color, radius, 380);
+    this.pulseRing(this.player.x, this.player.y, 0xffffff, radius * 0.62, 280);
+    this.flashAt(this.player.x, this.player.y, color, 1.4);
+    this.burstAt(this.player.x, this.player.y, color, 16);
+    this.popBubbles(this.player.x, this.player.y, radius, color);
     this.deathBurst.explode(12, this.player.x, this.player.y);
     this.cameras.main.shake(80, 0.003);
     this.enemies.getChildren().forEach((child) => {
@@ -642,10 +658,16 @@ export class BattleScene extends Phaser.Scene {
       } else if (shot.body) {
         shot.rotation = Math.atan2(shot.body.velocity.y, shot.body.velocity.x);
       }
-      if (this.elapsed - shot.trailAt >= 40) {
+      if (this.elapsed - shot.trailAt >= 36) {
         shot.trailAt = this.elapsed;
-        this.trail.setParticleTint(shot.element ? ELEMENTS[shot.element].color : 0xd7f6ff);
-        this.trail.emitParticleAt(shot.x, shot.y, 1);
+        const trailColor = shot.element ? ELEMENTS[shot.element].color : 0xd7f6ff;
+        this.trail.setParticleTint(trailColor);
+        this.trail.emitParticleAt(shot.x, shot.y, 2);
+        this.dropGhost(shot, trailColor);
+        if (shot.element === 'fire') {
+          this.trail.setParticleTint(0xfff1c2);
+          this.trail.emitParticleAt(shot.x, shot.y - 4, 1);
+        }
       }
       if (shot.mode === 'boomerang' && this.elapsed >= shot.turnAt) {
         const angle = Phaser.Math.Angle.Between(shot.x, shot.y, this.player.x, this.player.y);
@@ -673,16 +695,7 @@ export class BattleScene extends Phaser.Scene {
     const x = target?.x ?? this.player.x;
     const y = target?.y ?? this.player.y;
     const radius = 28 + level * 3;
-    const view = this.makeAreaView(x, y, radius, ELEMENTS[this.weaponElement('honey')].color, 'honey');
-    this.puddles.push({
-      x,
-      y,
-      radius,
-      until: this.elapsed + 2600,
-      nextTick: this.elapsed,
-      damage: (5 + level * 1.5) * this.might(),
-      view,
-    });
+    this.throwHoney(x, y, radius, (5 + level * 1.5) * this.might());
   }
 
   private updatePuddles(): void {
@@ -700,6 +713,8 @@ export class BattleScene extends Phaser.Scene {
         const enemy = child as EnemySprite;
         if (enemy.active && Phaser.Math.Distance.Between(puddle.x, puddle.y, enemy.x, enemy.y) <= radius) {
           this.hitEnemy(enemy, puddle.damage, { element: this.weaponElement('honey'), quiet: true, applyStatus: true });
+          this.trail.setParticleTint(ELEMENTS[this.weaponElement('honey')].color);
+          this.trail.emitParticleAt(enemy.x, enemy.y, 1);
         }
       });
       return true;
@@ -749,7 +764,8 @@ export class BattleScene extends Phaser.Scene {
     this.cottonCloud.damage = (4 + level * 1.4) * this.might();
     this.cottonCloud.radius = radius;
     this.cottonCloud.view.setPosition(this.player.x, this.player.y);
-    this.cottonCloud.view.setScale(radius / 46);
+    this.cottonCloud.view.setScale((radius / 46) * (1 + Math.sin(this.elapsed / 220) * 0.06));
+    this.cottonCloud.view.rotation = Math.sin(this.elapsed / 500) * 0.08;
     this.cottonTimer += delta;
     if (this.cottonTimer < 360) {
       return;
@@ -783,9 +799,11 @@ export class BattleScene extends Phaser.Scene {
     }
     const radius = 36 + level * 5;
     const color = ELEMENTS[this.weaponElement('caramel')].color;
-    this.pulseRing(target.x, target.y, color, radius, 280);
-    this.pulseRing(target.x, target.y, 0xfff1c2, radius * 0.45, 200);
-    this.burstAt(target.x, target.y, color, 8);
+    this.pulseRing(target.x, target.y, color, radius, 320);
+    this.pulseRing(target.x, target.y, 0xfff1c2, radius * 0.45, 220);
+    this.flashAt(target.x, target.y, color, 1.1);
+    this.burstAt(target.x, target.y, color, 10);
+    this.lingerRing(target.x, target.y, color, radius);
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
       if (enemy.active && Phaser.Math.Distance.Between(target.x, target.y, enemy.x, enemy.y) <= radius) {
@@ -942,9 +960,11 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private explodeBurn(x: number, y: number, basis: number): void {
-    this.pulseRing(x, y, 0xff7a4d, GRID_SIZE, 280);
-    this.pulseRing(x, y, 0xfff1c2, GRID_SIZE * 0.55, 200);
-    this.sparkBurst.explode(10, x, y);
+    this.flashAt(x, y, 0xff7a4d, 1.3);
+    this.pulseRing(x, y, 0xff7a4d, GRID_SIZE, 300);
+    this.pulseRing(x, y, 0xfff1c2, GRID_SIZE * 0.55, 220);
+    this.flameAt(x, y);
+    this.burstAt(x, y, 0xff7a4d, 12);
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
       if (enemy.active && Phaser.Math.Distance.Between(x, y, enemy.x, enemy.y) <= GRID_SIZE) {
@@ -981,7 +1001,8 @@ export class BattleScene extends Phaser.Scene {
       shot.turnAt = Number.POSITIVE_INFINITY;
       shot.setDepth(6);
       shot.clearTint();
-      shot.setScale(1.15);
+      shot.setBlendMode(Phaser.BlendModes.ADD);
+      shot.setScale(1.35);
       shot.setCircle(6, shot.width / 2 - 6, shot.height / 2 - 6);
       this.physics.velocityFromRotation(angle, 340, shot.body!.velocity);
       shot.rotation = angle;
@@ -1136,21 +1157,46 @@ export class BattleScene extends Phaser.Scene {
     return Math.max(base * 0.4, base * (1 - this.activeCooldown * 0.1));
   }
 
-  private playMuzzle(element: ElementId | null): void {
+  private shotScale(texture: string, mode: ShotSprite['mode']): number {
+    if (mode === 'boomerang') {
+      return 1.35;
+    }
+    if (texture === 'needle' || texture === 'icicle') {
+      return 1.2;
+    }
+    if (texture === 'berry') {
+      return 1.4;
+    }
+    return 1.28;
+  }
+
+  private playMuzzle(element: ElementId | null, angle: number): void {
     const color = element ? ELEMENTS[element].color : 0xfff4c2;
-    this.burstAt(this.player.x, this.player.y, color, 5);
-    this.pulseRing(this.player.x, this.player.y, color, 22, 140);
+    const x = this.player.x + Math.cos(angle) * 18;
+    const y = this.player.y + Math.sin(angle) * 18;
+    this.flashAt(x, y, color, 0.85);
+    this.burstAt(x, y, color, 7);
+    this.pulseRing(x, y, color, 28, 160);
   }
 
   private playImpact(x: number, y: number, element: ElementId | null): void {
     const color = element ? ELEMENTS[element].color : 0xfff4c2;
-    this.pulseRing(x, y, color, element === 'lightning' ? 28 : 22, 200);
-    this.burstAt(x, y, color, element === 'fire' ? 7 : 5);
+    this.flashAt(x, y, color, element === 'lightning' ? 1.15 : 0.95);
+    this.pulseRing(x, y, color, element === 'lightning' ? 36 : 30, 240);
+    this.pulseRing(x, y, 0xffffff, 16, 160);
+    this.burstAt(x, y, color, element === 'fire' ? 9 : 7);
+    if (element === 'fire') {
+      this.flameAt(x, y);
+    }
     if (element === 'ice') {
-      this.flakeBurst.explode(4, x, y);
+      this.flakeBurst.explode(7, x, y);
     }
     if (element === 'lightning') {
-      this.playBolt(x, y - 28, x + (Math.random() - 0.5) * 10, y + 8);
+      this.playBolt(x, y - 42, x + (Math.random() - 0.5) * 14, y + 10);
+      this.playBolt(x - 16, y - 8, x + 18, y + 12);
+    }
+    if (element === 'magic') {
+      this.burstAt(x, y, 0xf0d8ff, 5);
     }
   }
 
@@ -1161,7 +1207,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private pulseRing(x: number, y: number, color: number, radius: number, duration: number): void {
-    if (this.liveFx >= 36) {
+    if (this.liveFx >= 52) {
       return;
     }
     this.liveFx += 1;
@@ -1201,28 +1247,177 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private dropCandy(enemy: EnemySprite, damage: number, element: ElementId): void {
-    if (this.liveFx >= 36) {
+    if (this.liveFx >= 52) {
       this.hitEnemy(enemy, damage, { element });
       return;
     }
     this.liveFx += 1;
-    const candy = this.add.image(enemy.x, enemy.y - 78, 'candy').setTint(ELEMENTS[element].color).setDepth(8).setScale(1.2);
+    const color = ELEMENTS[element].color;
+    const candy = this.add.image(enemy.x, enemy.y - 120, 'candy').setTint(color).setDepth(8).setScale(1.45).setBlendMode(Phaser.BlendModes.ADD);
+    const streak = this.add.image(enemy.x, enemy.y - 78, 'slash').setTint(color).setDepth(7).setRotation(Math.PI / 2).setScale(1.3, 1.6).setAlpha(0.85).setBlendMode(Phaser.BlendModes.ADD);
     this.tweens.add({
       targets: candy,
       y: enemy.y,
-      angle: 40,
-      duration: 180,
+      angle: 50,
+      duration: 220,
       ease: 'Cubic.easeIn',
+      onUpdate: () => streak.setPosition(candy.x, candy.y - 28),
       onComplete: () => {
         const x = candy.x;
         const y = candy.y;
         candy.destroy();
+        streak.destroy();
         this.liveFx = Math.max(0, this.liveFx - 1);
-        this.pulseRing(x, y, ELEMENTS[element].color, 26, 180);
-        this.burstAt(x, y, ELEMENTS[element].color, 6);
+        this.flashAt(x, y, color, 1);
+        this.pulseRing(x, y, color, 34, 220);
+        this.burstAt(x, y, color, 8);
         if (enemy.active) {
           this.hitEnemy(enemy, damage, { element });
         }
+      },
+    });
+  }
+
+  private flashAt(x: number, y: number, color: number, scale: number): void {
+    if (this.liveFx >= 52) {
+      return;
+    }
+    this.liveFx += 1;
+    const flash = this.add.image(x, y, 'flash').setTint(color).setDepth(9).setScale(scale).setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({
+      targets: flash,
+      scale: scale * 1.55,
+      alpha: 0,
+      angle: 28,
+      duration: 180,
+      onComplete: () => {
+        flash.destroy();
+        this.liveFx = Math.max(0, this.liveFx - 1);
+      },
+    });
+  }
+
+  private flameAt(x: number, y: number): void {
+    if (this.liveFx >= 52) {
+      return;
+    }
+    this.liveFx += 1;
+    const flame = this.add.image(x, y - 8, 'flame').setTint(0xff9a4a).setDepth(9).setScale(0.8).setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({
+      targets: flame,
+      y: y - 28,
+      alpha: 0,
+      scale: 1.25,
+      duration: 240,
+      onComplete: () => {
+        flame.destroy();
+        this.liveFx = Math.max(0, this.liveFx - 1);
+      },
+    });
+  }
+
+  private dropGhost(shot: ShotSprite, color: number): void {
+    if (this.liveFx >= 52) {
+      return;
+    }
+    this.liveFx += 1;
+    const ghost = this.add
+      .image(shot.x, shot.y, shot.texture.key)
+      .setTint(color)
+      .setAlpha(0.42)
+      .setScale(shot.scaleX * 0.82)
+      .setRotation(shot.rotation)
+      .setDepth(5)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      scale: shot.scaleX * 0.35,
+      duration: 160,
+      onComplete: () => {
+        ghost.destroy();
+        this.liveFx = Math.max(0, this.liveFx - 1);
+      },
+    });
+  }
+
+  private popBubbles(x: number, y: number, radius: number, color: number): void {
+    for (let i = 0; i < 8; i += 1) {
+      if (this.liveFx >= 52) {
+        return;
+      }
+      this.liveFx += 1;
+      const angle = (Math.PI * 2 * i) / 8;
+      const bubble = this.add.image(x, y, 'bubble').setTint(color).setDepth(8).setScale(0.45).setAlpha(0.9).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({
+        targets: bubble,
+        x: x + Math.cos(angle) * radius,
+        y: y + Math.sin(angle) * radius,
+        scale: 0.9,
+        alpha: 0,
+        duration: 320,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          bubble.destroy();
+          this.liveFx = Math.max(0, this.liveFx - 1);
+        },
+      });
+    }
+  }
+
+  private throwHoney(x: number, y: number, radius: number, damage: number): void {
+    const color = ELEMENTS[this.weaponElement('honey')].color;
+    const land = () => {
+      const view = this.makeAreaView(x, y, radius, color, 'honey');
+      view.setScale(0.4);
+      this.tweens.add({ targets: view, scale: 1, duration: 180, ease: 'Back.easeOut' });
+      this.puddles.push({
+        x,
+        y,
+        radius,
+        until: this.elapsed + 2600,
+        nextTick: this.elapsed,
+        damage,
+        view,
+      });
+      this.flashAt(x, y, color, 0.9);
+      this.burstAt(x, y, color, 8);
+    };
+    if (this.liveFx >= 52) {
+      land();
+      return;
+    }
+    this.liveFx += 1;
+    const drop = this.add.image(this.player.x, this.player.y, 'honey').setTint(color).setDepth(8).setScale(1.2).setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({
+      targets: drop,
+      x,
+      y,
+      duration: 220,
+      ease: 'Cubic.easeIn',
+      onComplete: () => {
+        drop.destroy();
+        this.liveFx = Math.max(0, this.liveFx - 1);
+        land();
+      },
+    });
+  }
+
+  private lingerRing(x: number, y: number, color: number, radius: number): void {
+    if (this.liveFx >= 52) {
+      return;
+    }
+    this.liveFx += 1;
+    const ring = this.add.circle(x, y, radius * 0.35, color, 0.12).setStrokeStyle(5, color, 0.9).setDepth(6);
+    this.tweens.add({
+      targets: ring,
+      radius,
+      alpha: 0,
+      duration: 420,
+      onUpdate: () => ring.setRadius(ring.radius),
+      onComplete: () => {
+        ring.destroy();
+        this.liveFx = Math.max(0, this.liveFx - 1);
       },
     });
   }
@@ -1245,8 +1440,8 @@ export class BattleScene extends Phaser.Scene {
       points.slice(1).forEach((point) => bolt.lineTo(point.x, point.y));
       bolt.strokePath();
     };
-    stroke(8, 0xffe066, 0.35);
-    stroke(3, 0xfff8d2, 0.95);
+    stroke(12, 0xffe066, 0.4);
+    stroke(4, 0xfff8d2, 1);
     this.tweens.add({
       targets: bolt,
       alpha: 0,
