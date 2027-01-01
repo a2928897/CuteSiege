@@ -18,6 +18,15 @@
         <span>EXP {{ hud().xp }}/{{ hud().xpToNext }}</span>
         <i [style.width.%]="(hud().xp / hud().xpToNext) * 100"></i>
       </div>
+      @for (boss of hud().bosses; track boss.id) {
+        <div class="boss" [class.big]="boss.big">
+          <strong>{{ boss.name }}</strong>
+          <div class="bar">
+            <span>{{ boss.hp }}/{{ boss.maxHp }}</span>
+            <i [style.width.%]="(boss.hp / boss.maxHp) * 100"></i>
+          </div>
+        </div>
+      }
     </header>
 
     @if (choices().length) {

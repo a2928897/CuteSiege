@@ -12,7 +12,6 @@ export type WeaponId =
   | 'berry'
   | 'caramel';
 export type SkillId = 'might' | 'haste' | 'boots' | 'vitality' | 'magnet' | 'wisdom' | 'guard' | 'heal';
-export type EnemyKind = 'jelly' | 'spike' | 'shroom' | 'bat' | 'elite';
 export type ElementId = 'magic' | 'fire' | 'lightning' | 'ice';
 
 export interface WeaponDef {
@@ -32,17 +31,6 @@ export interface ElementDef {
   name: string;
   color: number;
   hitMultiplier: number;
-}
-
-export interface EnemyDef {
-  kind: EnemyKind;
-  name: string;
-  hp: number;
-  speed: number;
-  damage: number;
-  radius: number;
-  xp: number;
-  tint: number;
 }
 
 export const ELEMENT_IDS: ElementId[] = ['magic', 'fire', 'lightning', 'ice'];
@@ -131,59 +119,6 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 };
 
 export const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
-
-export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  jelly: {
-    kind: 'jelly',
-    name: '果凍怪',
-    hp: 36,
-    speed: 52,
-    damage: 16,
-    radius: 18,
-    xp: 3,
-    tint: 0xff9ad5,
-  },
-  spike: {
-    kind: 'spike',
-    name: '刺球',
-    hp: 24,
-    speed: 92,
-    damage: 20,
-    radius: 14,
-    xp: 4,
-    tint: 0xffd36b,
-  },
-  shroom: {
-    kind: 'shroom',
-    name: '盾菇',
-    hp: 84,
-    speed: 36,
-    damage: 24,
-    radius: 22,
-    xp: 6,
-    tint: 0x9dffb0,
-  },
-  bat: {
-    kind: 'bat',
-    name: '夜蝠',
-    hp: 28,
-    speed: 78,
-    damage: 18,
-    radius: 15,
-    xp: 4,
-    tint: 0x8be7ff,
-  },
-  elite: {
-    kind: 'elite',
-    name: '糖霜衛士',
-    hp: 320,
-    speed: 44,
-    damage: 32,
-    radius: 28,
-    xp: 18,
-    tint: 0xff8b9a,
-  },
-};
 
 export const MAX_WEAPON_LEVEL = 6;
 export const MAX_WEAPON_COUNT = 6;
