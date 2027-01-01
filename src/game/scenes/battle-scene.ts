@@ -892,8 +892,11 @@ export class BattleScene extends Phaser.Scene {
       enemy.chillBasis = damage;
     }
     if (!options.quiet) {
-      enemy.flashUntil = this.elapsed + 60;
-      enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      // 王的體型大又一直被打，整隻閃白會變成頻閃，只靠命中特效表現。
+      if (!isBoss(enemy.kind)) {
+        enemy.flashUntil = this.elapsed + 60;
+        enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      }
       this.playImpact(enemy.x, enemy.y, element);
       this.floatText(enemy.x, enemy.y - 16, `${Math.max(1, Math.round(dealt))}`, '#fff4c2');
       this.gainXp(SPAWN.xpPerHit);
