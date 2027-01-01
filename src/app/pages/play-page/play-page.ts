@@ -26,6 +26,7 @@ export class PlayPage implements OnInit, OnDestroy {
     timeMs: 0,
     kills: 0,
     enemies: 0,
+    bosses: [],
   });
   readonly choices = signal<UpgradeChoice[]>([]);
   readonly result = signal<RunResult | null>(null);

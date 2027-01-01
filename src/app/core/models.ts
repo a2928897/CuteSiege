@@ -38,6 +38,14 @@ export interface RuntimeConfig {
   apiBaseUrl: string;
 }
 
+export interface BossHud {
+  id: number;
+  name: string;
+  big: boolean;
+  hp: number;
+  maxHp: number;
+}
+
 export interface HudState {
   hp: number;
   maxHp: number;
@@ -47,6 +55,7 @@ export interface HudState {
   timeMs: number;
   kills: number;
   enemies: number;
+  bosses: BossHud[];
 }
 
 export type UpgradeKind = 'boost' | 'weapon' | 'active';

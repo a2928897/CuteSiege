@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { createMonsterTextures } from './monster-textures';
 
 function beginTexture(scene: Phaser.Scene): Phaser.GameObjects.Graphics {
   return scene.make.graphics({ x: 0, y: 0 }, false);
@@ -184,11 +185,7 @@ export function createGameTextures(scene: Phaser.Scene): void {
   flame.fillTriangle(12, 8, 16, 22, 8, 22);
   finishTexture(flame, 'flame', 24, 32);
 
-  drawEnemy(scene, 'jelly', 40, 0xff9ad5, false);
-  drawEnemy(scene, 'spike', 34, 0xffd36b, true);
-  drawEnemy(scene, 'shroom', 46, 0x9dffb0, false);
-  drawEnemy(scene, 'bat', 36, 0x8be7ff, false);
-  drawEnemy(scene, 'elite', 58, 0xff8b9a, true);
+  createMonsterTextures(scene);
 
   const tile = scene.make.graphics({ x: 0, y: 0 }, false);
   tile.fillStyle(0x24183c, 1);
@@ -210,36 +207,4 @@ function starPoints(cx: number, cy: number, outer: number, inner: number): Phase
     points.push(new Phaser.Math.Vector2(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius));
   }
   return points;
-}
-
-function drawEnemy(
-  scene: Phaser.Scene,
-  key: string,
-  size: number,
-  color: number,
-  spikes: boolean,
-): void {
-  const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  const c = size / 2;
-  if (spikes) {
-    g.fillStyle(color, 1);
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (Math.PI * 2 * i) / 8;
-      g.fillTriangle(
-        c + Math.cos(angle) * (c - 4),
-        c + Math.sin(angle) * (c - 4),
-        c + Math.cos(angle + 0.28) * (c - 12),
-        c + Math.sin(angle + 0.28) * (c - 12),
-        c + Math.cos(angle - 0.28) * (c - 12),
-        c + Math.sin(angle - 0.28) * (c - 12),
-      );
-    }
-  }
-  g.fillStyle(color, 1);
-  g.fillCircle(c, c + 1, c - 10);
-  g.fillStyle(0x2a1838, 1);
-  g.fillCircle(c - 6, c - 1, 2.4);
-  g.fillCircle(c + 6, c - 1, 2.4);
-  g.generateTexture(key, size, size);
-  g.destroy();
 }

@@ -5,8 +5,6 @@ import { HudState, RunResult, UpgradeChoice } from '../../app/core/models';
 import {
   ELEMENTS,
   ElementId,
-  ENEMIES,
-  EnemyKind,
   GRID_SIZE,
   SkillId,
   WeaponId,
@@ -16,31 +14,15 @@ import { rollDraft, rollElement } from '../draft';
 import {
   GAME_HEIGHT,
   GAME_WIDTH,
-  MAX_ENEMIES,
-  RUN_DURATION_MS,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../constants';
 import { BODY_LENGTH, BodyMetrics, bodiesToPixels, measureBody } from '../distance';
+import { EnemySprite, MonsterAi } from '../monster-ai';
+import { ENEMY_TEXTURE_SCALE } from '../monster-textures';
+import { BOSS, ENEMIES, EnemyKind, SPAWN, enemyMaxHp, isBoss } from '../monsters';
+import { SpawnDirector, pickEnemyKind, spawnPaceMs } from '../spawn-director';
 import { createGameTextures } from '../textures';
-
-interface EnemySprite extends Phaser.Physics.Arcade.Sprite {
-  kind: EnemyKind;
-  hp: number;
-  maxHp: number;
-  touchDamage: number;
-  moveSpeed: number;
-  wobble: number;
-  frozenUntil: number;
-  flashUntil: number;
-  starFxAt: number;
-  burnUntil: number;
-  burnTickAt: number;
-  burnBasis: number;
-  chillUntil: number;
-  chillBasis: number;
-  uid: number;
-}
 
 interface ShotSprite extends Phaser.Physics.Arcade.Sprite {
   damage: number;
@@ -53,6 +35,10 @@ interface ShotSprite extends Phaser.Physics.Arcade.Sprite {
   basis: number;
   turnAt: number;
 }
+
+/** 武器範圍以果凍怪的體型為準，更大的怪物從身體邊緣開始算，不然打不到王。 */
+const REACH_BASE_RADIUS = 18;
+const VICTORY_DELAY_MS = 900;
 
 interface HoneyPuddle {
   x: number;
@@ -73,6 +59,9 @@ export class BattleScene extends Phaser.Scene {
   private enemies!: Phaser.Physics.Arcade.Group;
   private shots!: Phaser.Physics.Arcade.Group;
   private orbs!: Phaser.Physics.Arcade.Group;
+  private monsters!: MonsterAi;
+  private spawns = new SpawnDirector();
+  private victoryAt: number | null = null;
   private stars: Phaser.Physics.Arcade.Image[] = [];
   private starOrbit?: Phaser.GameObjects.Arc;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -162,9 +151,17 @@ export class BattleScene extends Phaser.Scene {
     this.body = measureBody(this.player.displayWidth, this.player.displayHeight);
     this.enableGlow(this.player, this.character.glow, 2);
 
-    this.enemies = this.physics.add.group({ maxSize: MAX_ENEMIES, runChildUpdate: false });
+    this.enemies = this.physics.add.group({ maxSize: SPAWN.maxEnemies, runChildUpdate: false });
     this.shots = this.physics.add.group({ maxSize: 120 });
     this.orbs = this.physics.add.group({ maxSize: 80 });
+
+    this.monsters = new MonsterAi(this, {
+      player: this.player,
+      enemies: this.enemies,
+      now: () => this.elapsed,
+      damagePlayer: (raw) => this.damagePlayer(raw),
+      spawnMinion: (kind, x, y) => this.spawnEnemy(kind, { x, y }),
+    });
 
     this.physics.add.overlap(this.shots, this.enemies, (shotObj, enemyObj) => {
       this.hitWithShot(shotObj as ShotSprite, enemyObj as EnemySprite);
@@ -262,6 +259,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateSkillUi();
     this.deathFxLeft = 8;
     this.updateEnemies(delta);
+    this.monsters.update();
     this.updateBurns();
     this.updateWeapons(delta);
     this.updatePuddles();
@@ -275,7 +273,7 @@ export class BattleScene extends Phaser.Scene {
 
     if (this.hp <= 0) {
       this.finish(false);
-    } else if (this.elapsed >= RUN_DURATION_MS) {
+    } else if (this.victoryAt !== null && this.elapsed >= this.victoryAt) {
       this.finish(true);
     }
   }
@@ -358,48 +356,55 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private spawnWave(delta: number): void {
+    if (this.victoryAt !== null) {
+      return;
+    }
+    this.spawns.spawnDueBosses(this.kills, this.elapsed, (kind) => this.spawnBoss(kind));
     this.spawnTimer += delta;
     this.eliteTimer += delta;
-    const pace = Math.max(420, 1100 - this.elapsed / 18);
-    if (this.spawnTimer >= pace) {
+    if (this.spawnTimer >= spawnPaceMs(this.elapsed, this.countAlive('bigBoss') > 0)) {
       this.spawnTimer = 0;
-      this.spawnEnemy(this.pickKind());
+      this.spawnEnemy(pickEnemyKind(this.elapsed, (kind) => this.countAlive(kind)));
     }
-    if (this.eliteTimer >= 45000) {
+    if (this.eliteTimer >= SPAWN.eliteEveryMs && this.spawnEnemy('elite')) {
       this.eliteTimer = 0;
-      this.spawnEnemy('elite');
     }
   }
 
-  private pickKind(): EnemyKind {
-    const t = this.elapsed / 1000;
-    const roll = Math.random();
-    if (t > 90 && roll > 0.78) return 'shroom';
-    if (t > 50 && roll > 0.58) return 'bat';
-    if (t > 20 && roll > 0.42) return 'spike';
-    return 'jelly';
+  private countAlive(kind: EnemyKind): number {
+    return this.enemies.getChildren().filter((child) => child.active && (child as EnemySprite).kind === kind).length;
   }
 
-  private spawnEnemy(kind: EnemyKind): void {
-    if (this.enemies.countActive(true) >= MAX_ENEMIES) {
-      return;
+  private spawnBoss(kind: EnemyKind): boolean {
+    if (!this.spawnEnemy(kind)) {
+      return false;
+    }
+    this.announce(kind === 'bigBoss' ? '大王降臨！' : '小王來襲！', kind === 'bigBoss' ? '#d9a8ff' : '#ff9ab8');
+    this.cameras.main.shake(260, kind === 'bigBoss' ? 0.012 : 0.007);
+    return true;
+  }
+
+  private spawnEnemy(kind: EnemyKind, at?: { x: number; y: number }): boolean {
+    const cap = isBoss(kind) ? SPAWN.maxEnemies : SPAWN.maxEnemies - SPAWN.bossSlots;
+    if (this.enemies.countActive(true) >= cap) {
+      return false;
     }
     const def = ENEMIES[kind];
     const angle = Math.random() * Math.PI * 2;
-    const dist = 420 + Math.random() * 80;
-    const x = Phaser.Math.Clamp(this.player.x + Math.cos(angle) * dist, 40, WORLD_WIDTH - 40);
-    const y = Phaser.Math.Clamp(this.player.y + Math.sin(angle) * dist, 40, WORLD_HEIGHT - 40);
+    const dist = Phaser.Math.FloatBetween(SPAWN.distanceMin, SPAWN.distanceMax);
+    const x = Phaser.Math.Clamp(at?.x ?? this.player.x + Math.cos(angle) * dist, 40, WORLD_WIDTH - 40);
+    const y = Phaser.Math.Clamp(at?.y ?? this.player.y + Math.sin(angle) * dist, 40, WORLD_HEIGHT - 40);
     const enemy = this.enemies.get(x, y, kind) as EnemySprite | null;
     if (!enemy) {
-      return;
+      return false;
     }
     enemy.enableBody(true, x, y, true, true);
     enemy.setTexture(kind);
+    enemy.setScale(1 / ENEMY_TEXTURE_SCALE);
+    enemy.setCollideWorldBounds(true);
     enemy.kind = kind;
-    enemy.maxHp = def.hp + Math.floor(this.elapsed / 30000) * 8;
+    enemy.maxHp = enemyMaxHp(kind, this.elapsed);
     enemy.hp = enemy.maxHp;
-    enemy.touchDamage = def.damage;
-    enemy.moveSpeed = def.speed;
     enemy.wobble = Math.random() * Math.PI * 2;
     enemy.frozenUntil = 0;
     enemy.flashUntil = 0;
@@ -411,46 +416,48 @@ export class BattleScene extends Phaser.Scene {
     enemy.chillBasis = 0;
     enemy.uid = this.nextEnemyUid;
     this.nextEnemyUid += 1;
-    enemy.setCircle(def.radius, enemy.width / 2 - def.radius, enemy.height / 2 - def.radius);
+    const bodyRadius = def.radius * ENEMY_TEXTURE_SCALE;
+    enemy.setCircle(bodyRadius, enemy.width / 2 - bodyRadius, enemy.height / 2 - bodyRadius);
     enemy.setDepth(3);
     enemy.clearTint();
     enemy.setAlpha(1);
+    this.monsters.reset(enemy);
+    return true;
   }
 
   private updateEnemies(delta: number): void {
-    this.enemies.getChildren().forEach((child) => {
-      const enemy = child as EnemySprite;
-      if (!enemy.active) {
-        return;
-      }
-      if (this.elapsed < enemy.frozenUntil) {
-        enemy.setVelocity(0, 0);
-        enemy.setTint(0xb8f3ff);
-        return;
-      }
-      if (this.elapsed < enemy.flashUntil) {
-        enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
-      } else if (this.elapsed < enemy.burnUntil) {
-        enemy.setTint(0xff8a4a).setTintMode(Phaser.TintModes.MULTIPLY);
-      } else if (this.elapsed < enemy.chillUntil) {
-        enemy.setTint(0x8be7ff).setTintMode(Phaser.TintModes.MULTIPLY);
-      } else if (enemy.isTinted) {
-        enemy.clearTint();
-        enemy.setTintMode(Phaser.TintModes.MULTIPLY);
-      }
-      enemy.wobble += delta / 180;
-      let tx = this.player.x;
-      let ty = this.player.y;
-      if (enemy.kind === 'bat') {
-        tx += Math.cos(enemy.wobble) * 70;
-        ty += Math.sin(enemy.wobble * 1.4) * 50;
-      }
-      const chilled = this.elapsed < enemy.chillUntil;
-      this.physics.moveTo(enemy, tx, ty, enemy.moveSpeed * (chilled ? 0.7 : 1));
-      if (enemy.kind === 'spike' && Math.sin(enemy.wobble) > 0.92) {
-        enemy.setVelocity(enemy.body!.velocity.x * 1.8, enemy.body!.velocity.y * 1.8);
-      }
-    });
+    this.enemies
+      .getChildren()
+      .slice()
+      .forEach((child) => {
+        const enemy = child as EnemySprite;
+        if (!enemy.active) {
+          return;
+        }
+        if (this.elapsed < enemy.frozenUntil) {
+          this.monsters.hold(enemy, delta);
+          enemy.setTint(0xb8f3ff);
+          return;
+        }
+        const chilled = this.elapsed < enemy.chillUntil;
+        if (this.elapsed < enemy.flashUntil) {
+          enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        } else if (this.elapsed < enemy.burnUntil) {
+          enemy.setTint(0xffbd94).setTintMode(Phaser.TintModes.MULTIPLY);
+        } else if (chilled) {
+          enemy.setTint(0xb4ecff).setTintMode(Phaser.TintModes.MULTIPLY);
+        } else if (enemy.isTinted) {
+          enemy.clearTint();
+          enemy.setTintMode(Phaser.TintModes.MULTIPLY);
+        }
+        this.monsters.think(enemy, delta, chilled ? 0.7 : 1);
+      });
+  }
+
+  /** 武器範圍判定用的距離。 */
+  private reachTo(x: number, y: number, enemy: EnemySprite): number {
+    const extra = Math.max(0, ENEMIES[enemy.kind].radius - REACH_BASE_RADIUS);
+    return Phaser.Math.Distance.Between(x, y, enemy.x, enemy.y) - extra;
   }
 
   private updateWeapons(delta: number): void {
@@ -605,7 +612,7 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
       this.stars.forEach((star) => {
-        if (star.active && Phaser.Math.Distance.Between(star.x, star.y, enemy.x, enemy.y) < 24) {
+        if (star.active && this.reachTo(star.x, star.y, enemy) < 24) {
           const quiet = this.elapsed < enemy.starFxAt;
           if (!quiet) {
             enemy.starFxAt = this.elapsed + 180;
@@ -640,7 +647,7 @@ export class BattleScene extends Phaser.Scene {
     this.cameras.main.shake(80, 0.003);
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
-      if (enemy.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y) <= radius) {
+      if (enemy.active && this.reachTo(this.player.x, this.player.y, enemy) <= radius) {
         this.hitEnemy(enemy, (12 + level * 4) * this.might(), { element: this.weaponElement('bubble') });
       }
     });
@@ -711,7 +718,7 @@ export class BattleScene extends Phaser.Scene {
       const radius = puddle.radius;
       this.enemies.getChildren().forEach((child) => {
         const enemy = child as EnemySprite;
-        if (enemy.active && Phaser.Math.Distance.Between(puddle.x, puddle.y, enemy.x, enemy.y) <= radius) {
+        if (enemy.active && this.reachTo(puddle.x, puddle.y, enemy) <= radius) {
           this.hitEnemy(enemy, puddle.damage, { element: this.weaponElement('honey'), quiet: true, applyStatus: true });
           this.trail.setParticleTint(ELEMENTS[this.weaponElement('honey')].color);
           this.trail.emitParticleAt(enemy.x, enemy.y, 1);
@@ -773,7 +780,7 @@ export class BattleScene extends Phaser.Scene {
     this.cottonTimer = 0;
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
-      if (enemy.active && Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y) <= radius) {
+      if (enemy.active && this.reachTo(this.player.x, this.player.y, enemy) <= radius) {
         this.hitEnemy(enemy, this.cottonCloud!.damage, {
           element: this.weaponElement('cotton'),
           quiet: true,
@@ -806,7 +813,7 @@ export class BattleScene extends Phaser.Scene {
     this.lingerRing(target.x, target.y, color, radius);
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
-      if (enemy.active && Phaser.Math.Distance.Between(target.x, target.y, enemy.x, enemy.y) <= radius) {
+      if (enemy.active && this.reachTo(target.x, target.y, enemy) <= radius) {
         this.hitEnemy(enemy, (8 + level * 2) * this.might(), { element: this.weaponElement('caramel') });
       }
     });
@@ -889,7 +896,7 @@ export class BattleScene extends Phaser.Scene {
       enemy.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       this.playImpact(enemy.x, enemy.y, element);
       this.floatText(enemy.x, enemy.y - 16, `${Math.max(1, Math.round(dealt))}`, '#fff4c2');
-      this.gainXp(1);
+      this.gainXp(SPAWN.xpPerHit);
     }
     if (element === 'lightning' && !options.chain && !options.quiet) {
       this.chainLightning(enemy, damage);
@@ -940,10 +947,16 @@ export class BattleScene extends Phaser.Scene {
     const burnBasis = enemy.burnBasis;
     const chillBasis = enemy.chillBasis;
     this.kills += 1;
-    this.deathBurst.explode(enemy.kind === 'elite' ? 28 : 14, x, y);
-    this.dropOrb(x, y, ENEMIES[enemy.kind].xp);
+    const def = ENEMIES[enemy.kind];
+    this.deathBurst.explode(def.tier === 'normal' ? 14 : 28, x, y);
     enemy.disableBody(true, true);
-    if (enemy.kind === 'elite') {
+    this.monsters.onKilled(enemy);
+    if (isBoss(enemy.kind)) {
+      this.rewardBossKill(enemy.kind, x, y);
+    } else {
+      this.dropOrb(x, y, def.xp);
+    }
+    if (def.tier !== 'normal') {
       this.cameras.main.shake(140, 0.006);
     }
     if (this.deathFxLeft <= 0) {
@@ -959,6 +972,23 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private rewardBossKill(kind: EnemyKind, x: number, y: number): void {
+    const { xp, radius, tint } = ENEMIES[kind];
+    for (let i = 0; i < BOSS.orbCount; i += 1) {
+      const angle = (Math.PI * 2 * i) / BOSS.orbCount;
+      this.dropOrb(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, xp / BOSS.orbCount);
+    }
+    this.hp = Math.min(this.maxHp, this.hp + BOSS.healOnKill);
+    this.floatText(this.player.x, this.player.y - 44, `+${BOSS.healOnKill}`, '#9dffb0');
+    this.flashAt(x, y, tint, 3);
+    this.pulseRing(x, y, tint, radius * 2.4, 520);
+    this.heartBurst.explode(16, x, y);
+    if (kind === 'bigBoss' && this.countAlive('bigBoss') === 0) {
+      this.victoryAt = this.elapsed + VICTORY_DELAY_MS;
+      this.monsters.clear();
+    }
+  }
+
   private explodeBurn(x: number, y: number, basis: number): void {
     this.flashAt(x, y, 0xff7a4d, 1.3);
     this.pulseRing(x, y, 0xff7a4d, GRID_SIZE, 300);
@@ -967,7 +997,7 @@ export class BattleScene extends Phaser.Scene {
     this.burstAt(x, y, 0xff7a4d, 12);
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
-      if (enemy.active && Phaser.Math.Distance.Between(x, y, enemy.x, enemy.y) <= GRID_SIZE) {
+      if (enemy.active && this.reachTo(x, y, enemy) <= GRID_SIZE) {
         this.hitEnemy(enemy, basis * 0.3, { plain: true });
       }
     });
@@ -1106,7 +1136,15 @@ export class BattleScene extends Phaser.Scene {
     if (!enemy.active || this.hurtLock > 0 || this.choosing || this.elapsed < enemy.frozenUntil) {
       return;
     }
-    const raw = Math.max(1, enemy.touchDamage - this.character.stats.defense - (this.skills.guard ?? 0));
+    this.damagePlayer(this.monsters.touchDamage(enemy));
+    this.monsters.onTouch(enemy);
+  }
+
+  private damagePlayer(amount: number): void {
+    if (this.hurtLock > 0 || this.choosing || this.ended || this.victoryAt !== null) {
+      return;
+    }
+    const raw = Math.max(1, amount - this.character.stats.defense - (this.skills.guard ?? 0));
     const damage = Math.max(1, Math.round(raw * this.character.passive.damageTakenMultiplier));
     this.hp -= damage;
     this.hurtLock = 700;
@@ -1482,6 +1520,19 @@ export class BattleScene extends Phaser.Scene {
       timeMs: Math.floor(this.elapsed),
       kills: this.kills,
       enemies: this.enemies.countActive(true),
+      bosses: this.enemies
+        .getChildren()
+        .map((child) => child as EnemySprite)
+        .filter((enemy) => enemy.active && isBoss(enemy.kind))
+        .sort((a, b) => ENEMIES[b.kind].hp - ENEMIES[a.kind].hp || a.uid - b.uid)
+        .slice(0, 3)
+        .map((enemy) => ({
+          id: enemy.uid,
+          name: ENEMIES[enemy.kind].name,
+          big: enemy.kind === 'bigBoss',
+          hp: Math.max(0, Math.ceil(enemy.hp)),
+          maxHp: enemy.maxHp,
+        })),
     };
     EventBus.emit('hud', hud);
   }
@@ -1571,6 +1622,23 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  private announce(text: string, color: string): void {
+    const banner = this.add
+      .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.3, text, {
+        fontFamily: '"ZCOOL KuaiLe", "Microsoft JhengHei", sans-serif',
+        fontSize: '52px',
+        color,
+        stroke: '#2a1230',
+        strokeThickness: 10,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(23)
+      .setScale(0.4);
+    this.tweens.add({ targets: banner, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: banner, alpha: 0, delay: 1700, duration: 400, onComplete: () => banner.destroy() });
+  }
+
   private freezeAllEnemies(durationMs: number): void {
     this.enemies.getChildren().forEach((child) => {
       const enemy = child as EnemySprite;
@@ -1623,7 +1691,8 @@ export class BattleScene extends Phaser.Scene {
       const offset = new Phaser.Math.Vector2(enemy.x - this.player.x, enemy.y - this.player.y);
       const forward = offset.dot(dir);
       const lateral = Math.abs(offset.dot(side));
-      if (forward >= -this.body.length * 0.25 && forward <= length && lateral <= halfWidth) {
+      const extra = Math.max(0, ENEMIES[enemy.kind].radius - REACH_BASE_RADIUS);
+      if (forward >= -this.body.length * 0.25 - extra && forward <= length + extra && lateral <= halfWidth + extra) {
         this.hitEnemy(enemy, damage);
       }
     });
